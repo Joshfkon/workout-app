@@ -217,6 +217,17 @@ function BenchmarksContent() {
         >
           Test my strength (~1 hour at a gym)
         </Button>
+        {/* Switchers: their history replaces the test (seeds weights, shows sets per muscle). */}
+        <Button
+          variant="secondary"
+          className="w-full active:scale-[0.98]"
+          size="lg"
+          disabled={isLoading || isSkipping !== false}
+          onClick={() => router.push(`/onboarding/import?session=${sessionId}`)}
+          data-testid="benchmarks-import"
+        >
+          Coming from Hevy or Strong? Import your history
+        </Button>
         {/* Said out loud and on screen the moment Skip is tapped. */}
         <p role="status" aria-live="polite" className="text-subhead text-ink-2 text-center min-h-[1.125rem]">
           {isSkipping ? SKIPPED_STATUS : ''}
