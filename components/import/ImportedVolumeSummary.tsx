@@ -17,6 +17,7 @@ import {
   type WeeklyVolumeBlockRow,
 } from '@/app/(dashboard)/dashboard/_lib/weeklyVolume';
 import { WeeklySetsCard, weeklySetsDigest } from '@/components/dashboard/home/WeeklySetsCard';
+import { findCrowdedMuscles, type CrowdedMuscles } from '@/app/(dashboard)/dashboard/_lib/sessionCrowding';
 import { averageWeeklyStats, importedVolumeWindow, weeksCovered } from '@/lib/import/importedVolume';
 
 interface ImportedVolumeSummaryProps {
@@ -29,7 +30,7 @@ interface ImportedVolumeSummaryProps {
 type State =
   | { status: 'loading' }
   | { status: 'empty' }
-  | { status: 'ready'; rows: VolumeRow[]; weeks: number };
+  | { status: 'ready'; rows: VolumeRow[]; weeks: number; crowded: CrowdedMuscles };
 
 export function ImportedVolumeSummary({ sourceName, newExercises = 0 }: ImportedVolumeSummaryProps) {
   const [state, setState] = useState<State>({ status: 'loading' });
@@ -63,7 +64,7 @@ export function ImportedVolumeSummary({ sourceName, newExercises = 0 }: Imported
           .from('exercise_blocks')
           .select(
             `id, exercises (id, name, primary_muscle, secondary_muscles), set_logs (id, is_warmup),
-            workout_sessions!inner (user_id, completed_at, state)`
+            workout_sessions!inner (id, user_id, completed_at, state)`
           )
           .eq('workout_sessions.user_id', user.id)
           .eq('workout_sessions.state', 'completed')
@@ -71,7 +72,7 @@ export function ImportedVolumeSummary({ sourceName, newExercises = 0 }: Imported
           .lte('workout_sessions.completed_at', window.endIso);
 
         const blocks = ((data ?? []) as unknown[]) as (WeeklyVolumeBlockRow & {
-          workout_sessions: { completed_at: string } | null;
+          workout_sessions: { id: string; completed_at: string } | null;
         })[];
         if (blocks.length === 0) {
           if (!cancelled) setState({ status: 'empty' });
@@ -82,7 +83,10 @@ export function ImportedVolumeSummary({ sourceName, newExercises = 0 }: Imported
         );
         const stats = averageWeeklyStats(computeWeeklyMuscleVolume(blocks), weeks);
         const rows = buildVolumeRows(stats, computeReachableMuscles(blocks));
-        if (!cancelled) setState({ status: 'ready', rows, weeks });
+        // Judged per real workout, before averaging: a 20-set chest day is
+        // crowded however the weeks average out.
+        const crowded = findCrowdedMuscles(blocks, (b) => b.workout_sessions?.id);
+        if (!cancelled) setState({ status: 'ready', rows, weeks, crowded });
       } catch (err) {
         console.error('[ImportedVolumeSummary] failed:', err);
         if (!cancelled) setState({ status: 'empty' });
@@ -118,7 +122,12 @@ export function ImportedVolumeSummary({ sourceName, newExercises = 0 }: Imported
           </p>
         )}
       </div>
-      <WeeklySetsCard rows={state.rows} title={`Average week, ${weeksLabel}`} id="imported-weekly-sets" />
+      <WeeklySetsCard
+        rows={state.rows}
+        title={`Average week, ${weeksLabel}`}
+        id="imported-weekly-sets"
+        crowded={state.crowded}
+      />
     </div>
   );
 }
