@@ -32,16 +32,26 @@ export interface HevyImportProgress {
   currentItem: string;
 }
 
+/** Muscle tags a new custom exercise should start with. */
+export interface CustomExerciseTags {
+  primary_muscle: string;
+  secondary_muscles: string[];
+}
+
 /**
  * @param exerciseMap Hevy exercise name → library exercise id, or null to
  *   create it as a custom exercise.
+ * @param customTags Hevy name → tags borrowed from a close library variant
+ *   (ExerciseResolution.tagsFrom). Names without one fall back to the
+ *   keyword guess from the name, which knows far less.
  */
 export async function runHevyImport(
   supabase: SupabaseClient,
   userId: string,
   workouts: ParsedHevyWorkout[],
   exerciseMap: Record<string, string | null>,
-  onProgress: (p: HevyImportProgress) => void
+  onProgress: (p: HevyImportProgress) => void,
+  customTags: Record<string, CustomExerciseTags> = {}
 ): Promise<ImportResult> {
   const errors: string[] = [];
   const step = (n: number, label: string) =>
@@ -85,7 +95,8 @@ export async function runHevyImport(
       .from('exercises')
       .insert({
         name,
-        primary_muscle: inferMuscleFromName(name),
+        primary_muscle: customTags[name]?.primary_muscle ?? inferMuscleFromName(name),
+        ...(customTags[name] ? { secondary_muscles: customTags[name].secondary_muscles } : {}),
         mechanic: inferMechanicFromName(name),
         movement_pattern: inferMovementPattern(name),
         exercise_type: durationNames.has(name) ? 'duration_based' : 'rep_based',

@@ -25,6 +25,7 @@
  */
 
 import { findNameMatches, singularize } from './exerciseNameMatch';
+import { HEVY_ALIAS_SOURCE } from './hevyAliases';
 
 // ============================================
 // TYPES
@@ -487,16 +488,33 @@ export function workoutDurationSeconds(w: ParsedHevyWorkout): number | null {
 export interface LibraryExercise {
   id: string;
   name: string;
+  /** Tags, when the caller fetched them: copied onto a new custom exercise
+   *  that is a close variant of this one (see `tagsFrom`). */
+  primary_muscle?: string | null;
+  secondary_muscles?: string[] | null;
 }
 
 export interface ExerciseResolution {
   /** Name as written in the Hevy file. */
   sourceName: string;
-  /** Matched library exercise, or null → create as custom (unless mapped). */
+  /** Confident library match, or null → the user picks (unless mapped). */
   exerciseId: string | null;
   matchedName?: string;
   /** Close library names to offer when there is no confident match. */
   suggestions: LibraryExercise[];
+  /**
+   * A likely match that is not certain enough to apply silently: the review
+   * list preselects it and says so, and the user can change it. E.g.
+   * "Lateral Raise (Dumbbell)" → "Lateral Raise".
+   */
+  bestGuess?: LibraryExercise;
+  /**
+   * If this name ends up created as a custom exercise, the library exercise
+   * whose muscle tags it should start with (a close variant), instead of the
+   * keyword guess from the name alone. Only set when that exercise's tags
+   * were fetched.
+   */
+  tagsFrom?: LibraryExercise;
 }
 
 /**
@@ -507,15 +525,17 @@ export interface ExerciseResolution {
  * kept as tokens so equipment still has to agree.
  */
 export function equipmentAwareKey(name: string): string {
+  return keyTokens(name).sort().join(' ');
+}
+
+function keyTokens(name: string): string[] {
   return name
     .toLowerCase()
     .replace(/[()]/g, ' ')
     .replace(/[^a-z0-9\s]/g, ' ')
     .split(/\s+/)
     .filter(Boolean)
-    .map(singularize)
-    .sort()
-    .join(' ');
+    .map(singularize);
 }
 
 /** "Bench Press (Barbell)" → "Barbell Bench Press" (for fuzzy suggestions,
@@ -525,12 +545,78 @@ export function equipmentFirst(name: string): string {
   return m ? `${m[2]} ${m[1]}`.trim() : name.trim();
 }
 
+export const HEVY_ALIASES: ReadonlyMap<string, string[]> = new Map(
+  HEVY_ALIAS_SOURCE.map(([hevy, targets]) => [equipmentAwareKey(hevy), targets])
+);
+
+/** Words that name equipment, not the movement. */
+const EQUIPMENT_WORDS = new Set([
+  'barbell', 'dumbbell', 'cable', 'machine', 'smith', 'kettlebell', 'band', 'ez', 'bodyweight',
+  'plate', 'loaded', 'lever', 'weighted', 'assisted', 'trap', 'hex', 'landmine',
+]);
+
+/**
+ * Equipment a library name usually leaves unsaid: "Leg Press" is the
+ * machine, "Face Pull" the cable. A Hevy name that differs from a library
+ * name only by one of these is the same exercise, so it matches outright.
+ */
+const IMPLIED_EQUIPMENT = new Set(['machine', 'cable']);
+
+/** Similarity a suggestion needs before a new custom borrows its muscles. */
+export const TAGS_FROM_MIN_SIMILARITY = 0.7;
+
+/**
+ * The library exercise a Hevy name most likely is, when nothing matched
+ * outright. A candidate must contain every movement word of the Hevy name,
+ * carry no equipment the Hevy name doesn't, and add at most one movement word
+ * ("Squat (Barbell)" → "Barbell Back Squat", not "Smith Machine Squat").
+ * Fewest added words wins, then the one that names the Hevy equipment; a tie
+ * after that is no guess at all.
+ */
+function findBestGuess(
+  sourceName: string,
+  library: LibraryExercise[]
+): { exercise: LibraryExercise; certain: boolean } | undefined {
+  const src = new Set(keyTokens(sourceName));
+  const srcEquipment = Array.from(src).filter((t) => EQUIPMENT_WORDS.has(t));
+  const core = Array.from(src).filter((t) => !EQUIPMENT_WORDS.has(t));
+  if (core.length === 0) return undefined;
+
+  let best: { ex: LibraryExercise; rank: [number, number] }[] = [];
+  for (const ex of library) {
+    const lib = new Set(keyTokens(ex.name));
+    if (!core.every((t) => lib.has(t))) continue;
+    const libArr = Array.from(lib);
+    if (libArr.some((t) => EQUIPMENT_WORDS.has(t) && !src.has(t))) continue;
+    const extra = libArr.filter((t) => !EQUIPMENT_WORDS.has(t) && !src.has(t)).length;
+    // A one-word movement ("Crunch") must match outright: one added word
+    // ("Decline Crunch") is already a different exercise.
+    if (extra > (core.length === 1 ? 0 : 1)) continue;
+    const missingEquipment = srcEquipment.filter((t) => !lib.has(t)).length;
+    const rank: [number, number] = [extra, missingEquipment];
+    const cmp = best.length === 0 ? -1 : rank[0] - best[0].rank[0] || rank[1] - best[0].rank[1];
+    if (cmp < 0) best = [{ ex, rank }];
+    else if (cmp === 0) best.push({ ex, rank });
+  }
+  if (best.length !== 1) return undefined;
+  const { ex, rank } = best[0];
+  const libHasEquipment = keyTokens(ex.name).some((t) => EQUIPMENT_WORDS.has(t));
+  const certain =
+    rank[0] === 0 && !libHasEquipment && srcEquipment.every((t) => IMPLIED_EQUIPMENT.has(t));
+  return { exercise: ex, certain };
+}
+
+const hasTags = (ex: LibraryExercise | undefined): ex is LibraryExercise => !!ex?.primary_muscle;
+
 /**
  * Map each Hevy exercise name to a library exercise:
  *   1. exact case-insensitive name (the Strong importer's rule), then
- *   2. same words in any order, parenthetical equipment included.
- * Anything else is left unmatched (null) with up to 5 suggestions so the
- * user can map it by hand or let it become a custom exercise.
+ *   2. same words in any order, parenthetical equipment included, then
+ *   3. Hevy's own name for a common lift (HEVY_ALIASES), then
+ *   4. the library name plus only machine/cable equipment it leaves unsaid
+ *      ("Leg Press (Machine)" → "Leg Press").
+ * Anything else is left for the user (exerciseId null) with up to 5
+ * suggestions and, when one candidate stands out, a preselected `bestGuess`.
  */
 export function resolveHevyExercises(
   names: string[],
@@ -544,17 +630,56 @@ export function resolveHevyExercises(
     const k = equipmentAwareKey(ex.name);
     if (k && !byKey.has(k)) byKey.set(k, ex);
   }
+  const lookup = (name: string) => byLower.get(name.toLowerCase().trim()) ?? byKey.get(equipmentAwareKey(name));
 
   const unique = Array.from(new Set(names.map((n) => n.trim()).filter(Boolean)));
   return unique.map((sourceName) => {
-    const hit = byLower.get(sourceName.toLowerCase()) ?? byKey.get(equipmentAwareKey(sourceName));
+    const aliasTargets = HEVY_ALIASES.get(equipmentAwareKey(sourceName)) ?? [];
+    const guess = findBestGuess(sourceName, library);
+    const hit =
+      lookup(sourceName) ??
+      aliasTargets.map(lookup).find((ex): ex is LibraryExercise => !!ex) ??
+      (guess?.certain ? guess.exercise : undefined);
     if (hit) {
       return { sourceName, exerciseId: hit.id, matchedName: hit.name, suggestions: [] };
     }
-    const suggestions = findNameMatches(equipmentFirst(sourceName), library, { threshold: 0.5, limit: 5 })
-      .map((m) => m.exercise);
-    return { sourceName, exerciseId: null, suggestions };
+    const scored = findNameMatches(equipmentFirst(sourceName), library, { threshold: 0.5, limit: 5 });
+    const bestGuess = guess?.exercise;
+    const suggestions = scored.map((m) => m.exercise);
+    if (bestGuess && !suggestions.some((s) => s.id === bestGuess.id)) suggestions.unshift(bestGuess);
+    const top = scored[0];
+    const tagsFrom = hasTags(bestGuess)
+      ? bestGuess
+      : top && top.similarity >= TAGS_FROM_MIN_SIMILARITY && hasTags(top.exercise)
+        ? top.exercise
+        : undefined;
+    return {
+      sourceName,
+      exerciseId: null,
+      suggestions: suggestions.slice(0, 5),
+      ...(bestGuess ? { bestGuess } : {}),
+      ...(tagsFrom ? { tagsFrom } : {}),
+    };
   });
+}
+
+/**
+ * Starting muscle tags for each name that may be created as a custom
+ * exercise, borrowed from its close library variant (`tagsFrom`). The import
+ * runner falls back to the keyword guess for names not listed here.
+ */
+export function hevyCustomTags(
+  resolutions: ExerciseResolution[]
+): Record<string, { primary_muscle: string; secondary_muscles: string[] }> {
+  const out: Record<string, { primary_muscle: string; secondary_muscles: string[] }> = {};
+  for (const r of resolutions) {
+    if (!r.tagsFrom?.primary_muscle) continue;
+    out[r.sourceName] = {
+      primary_muscle: r.tagsFrom.primary_muscle,
+      secondary_muscles: r.tagsFrom.secondary_muscles ?? [],
+    };
+  }
+  return out;
 }
 
 /** All distinct exercise names in a parsed file, in first-seen order. */

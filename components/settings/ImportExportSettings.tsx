@@ -16,6 +16,7 @@ import {
 import {
   parseHevyCSV,
   resolveHevyExercises,
+  hevyCustomTags,
   hevyExerciseNames,
   HevyFormatError,
   type ParsedHevyWorkout,
@@ -93,12 +94,17 @@ export function ImportExportSettings({ variant = 'settings', onDone }: ImportExp
         setHevyWarnings(parsed.badRowCount > 0 ? { errors: parsed.errors, badRowCount: parsed.badRowCount } : null);
 
         const supabase = createUntypedClient();
-        const { data: library } = await supabase.from('exercises').select('id, name').order('name');
+        const { data: library } = await supabase
+          .from('exercises')
+          .select('id, name, primary_muscle, secondary_muscles')
+          .order('name');
         const lib = (library ?? []) as LibraryExercise[];
         const resolutions = resolveHevyExercises(hevyExerciseNames(parsed.workouts), lib);
         setHevyLibrary(lib);
         setHevyResolutions(resolutions);
-        setHevyMap(Object.fromEntries(resolutions.map((r) => [r.sourceName, r.exerciseId])));
+        // A best guess starts selected; the review list shows it so a wrong
+        // one is one tap to change.
+        setHevyMap(Object.fromEntries(resolutions.map((r) => [r.sourceName, r.exerciseId ?? r.bestGuess?.id ?? null])));
         if (parsed.workouts.length === 0) {
           setResult({ success: false, imported: 0, skipped: parsed.badRowCount, errors: ['No workouts found in this file.', ...parsed.errors] });
         }
@@ -501,7 +507,8 @@ export function ImportExportSettings({ variant = 'settings', onDone }: ImportExp
           user.id,
           previewData as ParsedHevyWorkout[],
           hevyMap,
-          setImportProgress
+          setImportProgress,
+          hevyCustomTags(hevyResolutions)
         );
         setResult(res);
         setHevyWarnings(null);
@@ -854,10 +861,11 @@ export function ImportExportSettings({ variant = 'settings', onDone }: ImportExp
                   {importSource === 'hevy' && hevyResolutions.some((r) => !r.exerciseId) && !importProgress && (
                     <div className="space-y-2">
                       <p className="text-body font-medium text-ink">
-                        Exercises to match ({hevyResolutions.filter((r) => !r.exerciseId).length})
+                        Exercises to check ({hevyResolutions.filter((r) => !r.exerciseId).length})
                       </p>
                       <p className="text-caption text-ink-2">
-                        These names aren&apos;t in your exercise library. Pick a match, or leave &quot;Create as custom&quot;.
+                        These names aren&apos;t an exact match in your exercise library. Where we found a likely match
+                        it&apos;s already picked; change any that are wrong, or choose &quot;Create as custom&quot;.
                         {' '}{hevyResolutions.filter((r) => r.exerciseId).length} other exercises matched automatically.
                       </p>
                       <div className="max-h-64 overflow-y-auto space-y-2">
@@ -866,6 +874,11 @@ export function ImportExportSettings({ variant = 'settings', onDone }: ImportExp
                           return (
                             <label key={r.sourceName} className="block p-2 bg-fill/50 rounded-lg">
                               <span className="block text-body text-ink mb-1">{r.sourceName}</span>
+                              {r.bestGuess && hevyMap[r.sourceName] === r.bestGuess.id && (
+                                <span className="block text-caption text-ink-2 mb-1" data-testid="hevy-best-guess">
+                                  Best guess: {r.bestGuess.name}
+                                </span>
+                              )}
                               <select
                                 className="w-full bg-card border border-sep rounded-lg px-2 py-1 text-body text-ink"
                                 value={hevyMap[r.sourceName] ?? ''}
