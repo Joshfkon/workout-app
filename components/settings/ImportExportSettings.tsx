@@ -23,6 +23,7 @@ import {
   type LibraryExercise,
 } from '@/services/hevyImport';
 import { runHevyImport } from '@/lib/import/runHevyImport';
+import { ImportedVolumeSummary } from '@/components/import/ImportedVolumeSummary';
 import {
   inferMuscleFromName,
   inferMechanicFromName,
@@ -31,7 +32,19 @@ import {
 
 type ImportSource = 'strong' | 'hevy' | 'loseit' | null;
 
-export function ImportExportSettings() {
+interface ImportExportSettingsProps {
+  /**
+   * 'onboarding': workout import only (Strong / Hevy) — no export tab, no
+   * LoseIt, no maintenance or delete cards — and a Continue button under the
+   * result. Settings uses the default.
+   */
+  variant?: 'settings' | 'onboarding';
+  /** Onboarding: called from the Continue button once a workout import has run. */
+  onDone?: () => void;
+}
+
+export function ImportExportSettings({ variant = 'settings', onDone }: ImportExportSettingsProps = {}) {
+  const isOnboarding = variant === 'onboarding';
   const [activeTab, setActiveTab] = useState<'import' | 'export'>('import');
   const [importSource, setImportSource] = useState<ImportSource>(null);
   const [isProcessing, setIsProcessing] = useState(false);
@@ -664,14 +677,17 @@ export function ImportExportSettings() {
             <svg className="w-5 h-5 text-action" fill="none" viewBox="0 0 24 24" stroke="currentColor">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 7h12m0 0l-4-4m4 4l-4 4m0 6H4m0 0l4 4m-4-4l4-4" />
             </svg>
-            Import & export
+            {isOnboarding ? 'Import your workout history' : 'Import & export'}
           </CardTitle>
           <p className="text-body text-ink-2 mt-1">
-            Transfer your data to and from other fitness apps
+            {isOnboarding
+              ? 'Bring your workouts from Strong or Hevy. Your history sets your starting weights and shows your sets per muscle right away.'
+              : 'Transfer your data to and from other fitness apps'}
           </p>
         </CardHeader>
         <CardContent className="space-y-6">
           {/* Tab Navigation */}
+          {!isOnboarding && (
           <div className="flex gap-2 border-b border-sep pb-2">
             <button
               onClick={() => { setActiveTab('import'); setPreviewData(null); setResult(null); }}
@@ -694,11 +710,12 @@ export function ImportExportSettings() {
               Export
             </button>
           </div>
+          )}
 
           {activeTab === 'import' && (
             <div className="space-y-4">
               {/* Import Source Selection */}
-              <div className="grid sm:grid-cols-3 gap-3">
+              <div className={`grid gap-3 ${isOnboarding ? 'grid-cols-2' : 'sm:grid-cols-3'}`}>
                 <button
                   onClick={() => { setImportSource('strong'); setPreviewData(null); setResult(null); }}
                   className={`p-4 rounded-xl border-2 transition-all text-left ${
@@ -725,6 +742,7 @@ export function ImportExportSettings() {
                   <p className="text-caption text-ink-2">Import workout history</p>
                 </button>
 
+                {!isOnboarding && (
                 <button
                   onClick={() => { setImportSource('loseit'); setPreviewData(null); setResult(null); }}
                   className={`p-4 rounded-xl border-2 transition-all text-left ${
@@ -737,6 +755,7 @@ export function ImportExportSettings() {
                   <h3 className="font-bold text-ink">LoseIt</h3>
                   <p className="text-caption text-ink-2">Import food logs</p>
                 </button>
+                )}
               </div>
 
               {/* Import Instructions */}
@@ -929,6 +948,20 @@ export function ImportExportSettings() {
                   </div>
                 </div>
               )}
+
+              {/* The switcher's payoff: their old app's training per muscle vs MEV–MRV. */}
+              {result?.success && result.imported > 0 && (importSource === 'hevy' || importSource === 'strong') && (
+                <ImportedVolumeSummary
+                  sourceName={importSource === 'hevy' ? 'Hevy' : 'Strong'}
+                  newExercises={result.newExercises ?? 0}
+                />
+              )}
+
+              {isOnboarding && result?.success && onDone && (
+                <Button className="w-full" size="lg" onClick={onDone} data-testid="import-continue">
+                  Continue to the app
+                </Button>
+              )}
             </div>
           )}
 
@@ -968,6 +1001,8 @@ export function ImportExportSettings() {
         </CardContent>
       </Card>
 
+      {!isOnboarding && (
+      <>
       {/* Data Maintenance */}
       <Card className="border-sep">
         <CardHeader>
@@ -1044,6 +1079,9 @@ export function ImportExportSettings() {
           </div>
         </CardContent>
       </Card>
+
+      </>
+      )}
 
       {/* Delete Confirmation Modal */}
       {showDeleteConfirm && (

@@ -183,4 +183,13 @@ describe('Onboarding benchmarks page', () => {
 
     await waitFor(() => expect(mockPush).toHaveBeenCalledWith('/dashboard'));
   });
+
+  it('offers switchers an import instead of the test', async () => {
+    render(<BenchmarksPage />);
+    const importButton = screen.getByTestId('benchmarks-import');
+    expect(importButton).toHaveTextContent('Coming from Hevy or Strong? Import your history');
+    await userEvent.click(importButton);
+    expect(mockPush).toHaveBeenCalledWith('/onboarding/import?session=sess-1');
+    expect(mockComplete).not.toHaveBeenCalled();
+  });
 });

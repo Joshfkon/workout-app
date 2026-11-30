@@ -60,6 +60,16 @@ describe('WeeklySetsCard', () => {
     expect(screen.getByTestId('home-weekly-sets-all')).toHaveAttribute('href', '/dashboard/volume');
   });
 
+  it('notes a muscle crowded into one workout under its row, and nothing without the prop', () => {
+    const { rerender } = render(<WeeklySetsCard rows={rows} />);
+    expect(screen.queryByTestId('home-weekly-sets-crowded')).not.toBeInTheDocument();
+    rerender(<WeeklySetsCard rows={rows} crowded={{ chest: { sessions: 1, maxSets: 18 } }} />);
+    const notes = screen.getAllByTestId('home-weekly-sets-crowded');
+    expect(notes).toHaveLength(1);
+    expect(notes[0]).toHaveTextContent('18 sets in one workout. Past about 12, splitting them over two days');
+    expect(notes[0].closest('[data-testid="home-weekly-sets-row"]')).toHaveTextContent(/^Chest/);
+  });
+
   it('shows each muscle against its range and a digest', () => {
     render(<WeeklySetsCard rows={rows} />);
     expect(screen.getByText('Sets, last 7 days')).toBeInTheDocument();

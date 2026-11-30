@@ -6,6 +6,7 @@ import { IconChevronRight, IconInfoCircle, IconX } from '@tabler/icons-react';
 import { useEducationStore } from '@/hooks/useEducationPreferences';
 import { useHydrated } from '@/hooks/useHydrated';
 import { rowBarClass, rowTextClass, type VolumeRow } from '@/app/(dashboard)/dashboard/_lib/weeklyVolume';
+import { crowdedMuscleLine, type CrowdedMuscles } from '@/app/(dashboard)/dashboard/_lib/sessionCrowding';
 
 /** Rows shown before "See all". */
 export const WEEKLY_SETS_CARD_MAX_ROWS = 6;
@@ -120,6 +121,12 @@ interface WeeklySetsCardProps {
   workouts?: number | null;
   /** Sessions a week the active training block plans; null without one. */
   plannedPerWeek?: number | null;
+  /**
+   * Muscles that got more sets in one workout than one session usefully
+   * holds (findCrowdedMuscles), keyed by row.muscle. A note, not a penalty:
+   * the sets still count toward the bar.
+   */
+  crowded?: CrowdedMuscles;
 }
 
 /**
@@ -137,6 +144,7 @@ export function WeeklySetsCard({
   windowStart,
   workouts,
   plannedPerWeek,
+  crowded,
 }: WeeklySetsCardProps) {
   const [showKey, setShowKey] = useState(false);
   const { shown, total } = pickWeeklySetsRows(rows);
@@ -228,6 +236,11 @@ export function WeeklySetsCard({
                 <div className="absolute inset-y-0 rounded-full bg-ink-3/25" style={{ left: pct(row.band.mev), width: `calc(${pct(row.band.mrv)} - ${pct(row.band.mev)})` }} />
                 <div className={`absolute inset-y-0 left-0 rounded-full ${rowBarClass(row)}`} style={{ width: pct(row.sets) }} />
               </div>
+              {crowded?.[row.muscle] && (
+                <p className="mt-1 text-caption text-ink-2" data-testid="home-weekly-sets-crowded">
+                  {crowdedMuscleLine(crowded[row.muscle])}
+                </p>
+              )}
             </li>
           );
         })}
