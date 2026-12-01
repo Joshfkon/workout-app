@@ -460,3 +460,11 @@ body.barcode-scanner-active .barcode-scanner-overlay {
   }
 }
 
+
+
+/* Web-only chrome inside the native app shell (data-native is stamped before
+   first paint in app/layout.tsx). The app navigates by its bottom tabs and
+   More; the web header and floating menu button slid under the status bar. */
+html[data-native] .native-hide {
+  display: none !important;
+}

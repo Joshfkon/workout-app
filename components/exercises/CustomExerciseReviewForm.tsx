@@ -23,12 +23,8 @@ import {
   MUSCLE_GROUP_OPTIONS,
 } from '@/lib/exercises/types';
 import { validateCompletedExercise } from '@/lib/exercises/exercise-ai-completion';
-import { DETAILED_MUSCLE_DISPLAY_NAMES, isDetailedMuscle, type MuscleGroup } from '@/types/schema';
-import { muscleDisplayName } from '@/lib/utils';
-
-/** "triceps_lateral" → "Triceps Lateral Head"; never the raw snake_case key. */
-const muscleLabel = (m: string): string =>
-  isDetailedMuscle(m) ? DETAILED_MUSCLE_DISPLAY_NAMES[m] : muscleDisplayName(m);
+import type { MuscleGroup } from '@/types/schema';
+import { muscleLabel } from '@/lib/muscleLabel';
 import { ConfidenceIndicator } from './ConfidenceIndicator';
 import { MuscleSelector } from './MuscleSelector';
 import { FormCuesEditor } from './FormCuesEditor';

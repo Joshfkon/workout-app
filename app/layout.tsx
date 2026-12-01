@@ -87,6 +87,15 @@ export default function RootLayout({
             a Large/Larger user never sees small text first. Kept in sync
             with hooks/useTextSize.ts. */}
         <script dangerouslySetInnerHTML={{ __html: TEXT_SIZE_BOOT_SCRIPT }} />
+        {/* Native app shell (Capacitor injects window.Capacitor before page
+            scripts): stamp data-native before first paint so web-only chrome
+            — the top header and the floating menu button, which slid under
+            the iPhone status bar — is hidden by CSS with no flash. */}
+        <script
+          dangerouslySetInnerHTML={{
+            __html: `(function(){try{var c=window.Capacitor;if(c&&typeof c.isNativePlatform==='function'&&c.isNativePlatform()){document.documentElement.setAttribute('data-native','');}}catch(e){}})();`,
+          }}
+        />
         {/* DNS prefetch for Supabase - loaded dynamically */}
         <link rel="dns-prefetch" href="https://*.supabase.co" />
 

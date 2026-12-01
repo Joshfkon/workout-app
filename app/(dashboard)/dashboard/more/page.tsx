@@ -2,6 +2,7 @@
 
 import { useDocumentTitle } from '@/hooks/useDocumentTitle';
 import { usePrefetchSettings } from '@/hooks/useSettingsQuery';
+import { SignOutButton } from '@/components/dashboard/SignOutButton';
 
 import { ListGroup, ListRow } from '@/components/ui/ListRow';
 import type { Icon as TablerIcon } from '@tabler/icons-react';
@@ -121,6 +122,12 @@ export default function MorePage() {
           })}
         </ListGroup>
       ))}
+
+      {/* Sign out lived only in the web header and sidebar, which the iOS
+          app hides (they slid under the status bar), so it is here too. */}
+      <div className="rounded-card bg-card shadow-card px-1 py-1" data-testid="more-sign-out">
+        <SignOutButton className="w-full flex items-center gap-3 min-h-[44px] px-3 py-2.5 rounded-lg text-body text-status-bad hover:bg-fill transition-colors" />
+      </div>
     </div>
   );
 }

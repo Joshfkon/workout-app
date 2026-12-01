@@ -127,7 +127,7 @@ export function Sidebar({ onSignOut, volumeGoalsMet = false }: SidebarProps) {
           onClick={() => setSidebarOpen(true)}
           aria-label="Open menu"
           aria-expanded={sidebarOpen}
-          className="fixed top-4 left-4 z-[35] p-2 lg:hidden text-ink-2 hover:text-ink bg-card/80 backdrop-blur-lg rounded-lg"
+          className="native-hide fixed top-4 left-4 z-[35] p-2 lg:hidden text-ink-2 hover:text-ink bg-card/80 backdrop-blur-lg rounded-lg"
         >
           <IconMenu2 size={24} stroke={2} aria-hidden="true" />
         </button>
