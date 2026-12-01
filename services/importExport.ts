@@ -259,6 +259,34 @@ function parseDuration(durationStr: string): number {
 // LOSEIT IMPORT
 // ============================================
 
+/**
+ * The food_log row for one LoseIt entry. food_log has serving_size (TEXT,
+ * e.g. "1.5 Cup") and servings (NUMERIC) — no serving_unit column, which the
+ * import used to send, so every row was rejected ("0 imported, N skipped").
+ * The quantity is folded into serving_size and servings stays 1, since the
+ * calories and macros are already the totals for that quantity.
+ */
+export function loseItFoodLogRow(
+  entry: ParsedLoseItEntry,
+  userId: string,
+  loggedAt: string
+): Record<string, unknown> {
+  const qty = Number.isFinite(entry.quantity) && entry.quantity > 0 ? entry.quantity : 1;
+  return {
+    user_id: userId,
+    food_name: entry.name,
+    calories: Math.round(entry.calories),
+    protein: entry.protein,
+    carbs: entry.carbs,
+    fat: entry.fat,
+    serving_size: `${qty} ${entry.units || 'serving'}`,
+    servings: 1,
+    meal_type: entry.meal ?? 'snack',
+    logged_at: loggedAt,
+    source: 'loseit_import',
+  };
+}
+
 /** LoseIt's Type column names the meal ("Breakfast", "Snacks"); anything else is a snack. */
 export function loseItMeal(type: string | undefined): ParsedLoseItEntry['meal'] {
   const t = (type ?? '').trim().toLowerCase();
