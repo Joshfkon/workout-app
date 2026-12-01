@@ -67,7 +67,7 @@
 	<key>NSHealthShareUsageDescription</key>
 	<string>HyperTrack reads your sleep, steps, active energy, and heart-rate data from Apple Health to improve recovery and calorie estimates.</string>
 	<key>NSHealthUpdateUsageDescription</key>
-	<string>HyperTrack does not write data to Apple Health. It only reads sleep, steps, active energy and heart-rate data.</string>
+	<string>HyperTrack&#8217;s Apple Watch app saves your strength workouts to Apple Health so they count toward your Activity rings. The iPhone app only reads sleep, steps, active energy and heart-rate data.</string>
 	<key>ITSAppUsesNonExemptEncryption</key>
 	<false/>
 	<key>NSCameraUsageDescription</key>

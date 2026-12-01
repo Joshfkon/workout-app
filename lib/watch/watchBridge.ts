@@ -14,6 +14,8 @@ import type { WatchWorkoutState } from './protocol';
 
 export const WATCH_BRIDGE_PLUGIN_NAME = 'WatchBridge';
 export const WATCH_MESSAGE_EVENT = 'watchMessage';
+/** Live heart-rate readings: a separate, non-persisted channel (see WatchHeartRateMessage). */
+export const WATCH_HEART_RATE_EVENT = 'watchHeartRate';
 
 interface PluginListenerHandle {
   remove: () => Promise<void> | void;
@@ -25,7 +27,7 @@ interface WatchBridgePlugin {
   getPendingMessages(): Promise<{ messages: unknown[] }>;
   ackMessage(options: { id: string }): Promise<void>;
   addListener(
-    eventName: typeof WATCH_MESSAGE_EVENT,
+    eventName: typeof WATCH_MESSAGE_EVENT | typeof WATCH_HEART_RATE_EVENT,
     listener: (event: { message: unknown }) => void
   ): Promise<PluginListenerHandle> | PluginListenerHandle;
 }
@@ -94,17 +96,16 @@ export function getPendingWatchMessages(): Promise<unknown[]> {
   }
 }
 
-/**
- * Subscribe to raw messages from the watch. Returns an unsubscribe function.
- * Messages are untrusted input: run them through `parseWatchCommand`.
- */
-export function addWatchMessageListener(listener: (message: unknown) => void): () => void {
+function addListenerFor(
+  eventName: typeof WATCH_MESSAGE_EVENT | typeof WATCH_HEART_RATE_EVENT,
+  listener: (message: unknown) => void
+): () => void {
   const p = getPlugin();
   if (!p) return () => {};
   let handle: PluginListenerHandle | null = null;
   let removed = false;
   try {
-    const result = p.addListener(WATCH_MESSAGE_EVENT, (event) => listener(event?.message));
+    const result = p.addListener(eventName, (event) => listener(event?.message));
     // Capacitor 8 returns a Promise<handle>; resolve without awaiting the proxy itself.
     Promise.resolve(result).then(
       (h) => {
@@ -120,4 +121,20 @@ export function addWatchMessageListener(listener: (message: unknown) => void): (
     removed = true;
     void handle?.remove();
   };
+}
+
+/**
+ * Subscribe to raw messages from the watch. Returns an unsubscribe function.
+ * Messages are untrusted input: run them through `parseWatchCommand`.
+ */
+export function addWatchMessageListener(listener: (message: unknown) => void): () => void {
+  return addListenerFor(WATCH_MESSAGE_EVENT, listener);
+}
+
+/**
+ * Subscribe to live heart-rate readings from the watch's workout session.
+ * Untrusted input: run them through `parseWatchHeartRate`.
+ */
+export function addWatchHeartRateListener(listener: (message: unknown) => void): () => void {
+  return addListenerFor(WATCH_HEART_RATE_EVENT, listener);
 }

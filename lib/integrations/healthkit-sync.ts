@@ -214,6 +214,13 @@ export async function runHealthKitSync(
       active_energy: planSyncWindow(context.anchors.active_energy, now),
     };
 
+    // Active energy is a daily HKStatisticsCollectionQuery sum, which HealthKit
+    // de-duplicates across overlapping sources. The Apple Watch app's strength
+    // workout (HKLiveWorkoutBuilder) records the watch's energy samples for
+    // that hour instead of — not on top of — its background ones, so saving
+    // it to Health doesn't double-count here. (Nor in TDEE: that uses the
+    // app's own workout_expenditure estimate, not wearable_active_calories.)
+    // This sync never reads HKWorkouts.
     const [sleepSamples, hrvDays, rhrDays, stepDays, energyDays] = await Promise.all([
       deps.fetchSleep(windows.sleep.start, windows.sleep.end),
       deps.fetchHrv(windows.hrv.start, windows.hrv.end),

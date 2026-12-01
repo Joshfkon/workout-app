@@ -39,6 +39,11 @@ struct WatchWorkoutState: Codable, Equatable {
     var canNext: Bool?
     var rest: WatchRestState?
     var defaultRestSeconds: Double?
+    /// On an inactive state: the phone finished (or cancelled) this workout, so
+    /// the Health workout session ends. A plain inactive state doesn't end it.
+    var endedSessionId: String?
+    /// With `endedSessionId`: the workout was cancelled; discard instead of saving.
+    var discardWorkout: Bool?
 
     static let inactive = WatchWorkoutState(v: watchProtocolVersion, active: false)
 
@@ -80,6 +85,18 @@ enum WatchCommand {
         }
         return body
     }
+}
+
+/// A live heart-rate reading for the phone (`WatchHeartRateMessage` in
+/// lib/watch/protocol.ts). Sent under its own key, never persisted or retried.
+func heartRatePayload(sessionId: String?, bpm: Int, at date: Date) -> [String: Any] {
+    [
+        "v": watchProtocolVersion,
+        "type": "heartRate",
+        "sessionId": sessionId.map { $0 as Any } ?? NSNull(),
+        "bpm": bpm,
+        "at": (date.timeIntervalSince1970 * 1000).rounded(),
+    ]
 }
 
 /// RIR chips, 0 → 4+ (same order and faces as the phone's effort chips).

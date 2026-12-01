@@ -73,11 +73,27 @@ export interface WatchActiveState {
 export interface WatchInactiveState {
   v: typeof WATCH_PROTOCOL_VERSION;
   active: false;
+  /**
+   * Set when the phone FINISHED (or cancelled) this workout, as opposed to
+   * merely leaving the workout page or opening the finish sheet (both also
+   * send an inactive state). The watch ends its HealthKit workout session
+   * for this id; a plain inactive state never ends it.
+   */
+  endedSessionId?: string;
+  /** With `endedSessionId`: the workout was cancelled, so the watch discards its Health workout instead of saving it. */
+  discardWorkout?: boolean;
 }
 
 export type WatchWorkoutState = WatchActiveState | WatchInactiveState;
 
 export const WATCH_INACTIVE_STATE: WatchInactiveState = { v: WATCH_PROTOCOL_VERSION, active: false };
+
+/** Inactive state that also tells the watch to end (save, or discard) its Health workout for `sessionId`. */
+export function buildWatchEndedState(sessionId: string, discard: boolean): WatchInactiveState {
+  return discard
+    ? { v: WATCH_PROTOCOL_VERSION, active: false, endedSessionId: sessionId, discardWorkout: true }
+    : { v: WATCH_PROTOCOL_VERSION, active: false, endedSessionId: sessionId };
+}
 
 /**
  * What the active ExerciseCard publishes about its logger row: the exact
@@ -185,7 +201,11 @@ export function buildWatchState(input: {
  * it a few ms differently doesn't spam the watch.
  */
 export function watchStateKey(state: WatchWorkoutState): string {
-  if (!state.active) return 'inactive';
+  if (!state.active) {
+    return state.endedSessionId
+      ? `ended:${state.endedSessionId}:${state.discardWorkout ? 'discard' : 'save'}`
+      : 'inactive';
+  }
   const rest = state.rest
     ? { endsAt: Math.round(state.rest.endsAt / 1000), totalSeconds: state.rest.totalSeconds }
     : null;
@@ -293,6 +313,58 @@ export function parseWatchCommand(raw: unknown): WatchCommand | null {
     default:
       return null;
   }
+}
+
+// ---------------------------------------------------------------------------
+// Watch → phone: live heart rate
+// ---------------------------------------------------------------------------
+
+/**
+ * A live heart-rate reading from the watch's HealthKit workout session. Sent
+ * every few seconds on its own channel (key `heartRate`, not `command`): it is
+ * not persisted, not acknowledged and not de-duplicated — a lost reading is
+ * simply superseded by the next one.
+ *
+ * DISPLAY-ONLY, like the motion pipeline: nothing in training-plan logic
+ * (suggestions, RIR, progression, volume) may read it.
+ */
+export interface WatchHeartRateMessage {
+  type: 'heartRate';
+  /** The phone workout the watch session belongs to; null if the watch hasn't learned it yet. */
+  sessionId: string | null;
+  /** Beats per minute, rounded. */
+  bpm: number;
+  /** Epoch ms the reading was taken (the sample's end date on the watch). */
+  at: number;
+}
+
+/** Physiological bounds; anything outside is a sensor glitch or a forged message. */
+export const HEART_RATE_MIN_BPM = 25;
+export const HEART_RATE_MAX_BPM = 250;
+/** Readings older than this when they arrive are dropped; also how long a live BPM stays on screen. */
+export const HEART_RATE_MAX_AGE_MS = 30_000;
+/** Watch and phone clocks drift a little; a reading this far in the future is still believable. */
+const HEART_RATE_MAX_FUTURE_MS = 5_000;
+
+/**
+ * Validate a raw heart-rate message from the native bridge. Returns null for
+ * anything malformed, out of range, stale, or from a newer protocol.
+ */
+export function parseWatchHeartRate(raw: unknown, nowMs: number = Date.now()): WatchHeartRateMessage | null {
+  if (!isObj(raw)) return null;
+  if (raw.v !== undefined && raw.v !== WATCH_PROTOCOL_VERSION) return null;
+  if (raw.type !== 'heartRate') return null;
+  const { sessionId, bpm, at } = raw;
+  if (sessionId !== null && sessionId !== undefined && !isNonEmptyString(sessionId)) return null;
+  if (!isFiniteNumber(bpm) || bpm < HEART_RATE_MIN_BPM || bpm > HEART_RATE_MAX_BPM) return null;
+  if (!isFiniteNumber(at)) return null;
+  if (at > nowMs + HEART_RATE_MAX_FUTURE_MS || nowMs - at > HEART_RATE_MAX_AGE_MS) return null;
+  return {
+    type: 'heartRate',
+    sessionId: (sessionId as string | null | undefined) ?? null,
+    bpm: Math.round(bpm),
+    at,
+  };
 }
 
 /**

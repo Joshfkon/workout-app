@@ -132,6 +132,7 @@ struct LoggerView: View {
 
 struct ExerciseHeader: View {
     @EnvironmentObject var store: WorkoutStore
+    @EnvironmentObject var heartRate: HeartRateSession
 
     var body: some View {
         VStack(alignment: .leading, spacing: 1) {
@@ -144,10 +145,28 @@ struct ExerciseHeader: View {
                     Text("·")
                     Text("\(n)/\(count)")
                 }
+                if let bpm = heartRate.heartRate {
+                    Spacer(minLength: 4)
+                    HeartRateLabel(bpm: bpm)
+                }
             }
             .font(.system(size: 13).monospacedDigit())
             .foregroundStyle(.secondary)
         }
+    }
+}
+
+/// Live heart rate from the workout session (display-only).
+struct HeartRateLabel: View {
+    let bpm: Int
+
+    var body: some View {
+        HStack(spacing: 2) {
+            Image(systemName: "heart.fill").foregroundStyle(.red)
+            Text("\(bpm)")
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("Heart rate \(bpm) beats per minute")
     }
 }
 
@@ -174,6 +193,7 @@ struct ValueTile: View {
 
 struct RestView: View {
     @EnvironmentObject var store: WorkoutStore
+    @EnvironmentObject var heartRate: HeartRateSession
     let end: Date
     let total: TimeInterval
 
@@ -195,6 +215,9 @@ struct RestView: View {
                     Text(timerInterval: min(Date(), end)...end, countsDown: true)
                         .font(.system(size: 32, weight: .semibold).monospacedDigit())
                         .multilineTextAlignment(.center)
+                    if let bpm = heartRate.heartRate {
+                        HeartRateLabel(bpm: bpm).font(.system(size: 13).monospacedDigit())
+                    }
                 }
             }
             .frame(maxWidth: .infinity, minHeight: 120)

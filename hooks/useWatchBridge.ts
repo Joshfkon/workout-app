@@ -8,11 +8,12 @@
  *
  * No-op on the web and in app builds without the WatchBridge plugin.
  */
-import { useCallback, useEffect, useMemo, useRef, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { getActiveLogger, subscribeActiveLogger, waitForLoggerAdvance } from '@/lib/watch/activeLogger';
 import { createWatchMessageHandler, type WatchMessageContext } from '@/lib/watch/handleWatchMessage';
 import {
   WATCH_INACTIVE_STATE,
+  buildWatchEndedState,
   buildWatchState,
   neighborBlockIndex,
   watchStateKey,
@@ -42,9 +43,25 @@ export interface UseWatchBridgeOptions {
   defaultRestSeconds: number;
   goToBlock: (index: number) => void;
   finishWorkout: () => void;
+  /**
+   * The workout is over: finished (completed, summary showing) or cancelled.
+   * The watch then ends its Health workout session (saved, or discarded on
+   * cancel). Not set merely because `enabled` is false — the finish sheet
+   * and leaving the page also disable it, and those must not end the watch
+   * session.
+   */
+  ended?: 'completed' | 'cancelled' | null;
 }
 
-export function useWatchBridge(options: UseWatchBridgeOptions): void {
+export interface WatchBridgeControls {
+  /**
+   * Tell the watch now that the workout ended — for flows that navigate away
+   * right after (cancel), before a re-render could carry `ended`.
+   */
+  endWorkout: (outcome: 'completed' | 'cancelled') => void;
+}
+
+export function useWatchBridge(options: UseWatchBridgeOptions): WatchBridgeControls {
   const available = useMemo(() => isWatchBridgeAvailable(), []);
   const logger = useSyncExternalStore(subscribeActiveLogger, getActiveLogger, () => null);
 
@@ -60,8 +77,11 @@ export function useWatchBridge(options: UseWatchBridgeOptions): void {
     unit,
   } = options;
   const currentBlock = blocks[currentBlockIndex];
+  const [endedNow, setEndedNow] = useState<'completed' | 'cancelled' | null>(null);
+  const ended = endedNow ?? options.ended ?? null;
 
   const state: WatchWorkoutState = useMemo(() => {
+    if (ended) return buildWatchEndedState(sessionId, ended === 'cancelled');
     if (!enabled || !currentBlock) return WATCH_INACTIVE_STATE;
     const visible = blocks.filter((b) => !skippedBlockIds.has(b.id));
     const position = visible.findIndex((b) => b.id === currentBlock.id);
@@ -79,6 +99,7 @@ export function useWatchBridge(options: UseWatchBridgeOptions): void {
       defaultRestSeconds,
     });
   }, [
+    ended,
     enabled,
     currentBlock,
     logger,
@@ -107,14 +128,33 @@ export function useWatchBridge(options: UseWatchBridgeOptions): void {
     resendState();
   }, [available, key, resendState]);
 
-  // Leaving the workout page clears the watch.
+  // Leaving the workout page clears the watch — keeping an "ended" marker,
+  // since the application context is latest-wins and a watch that wasn't
+  // reachable would otherwise never learn the workout ended.
+  const endedRef = useRef(ended);
+  endedRef.current = ended;
   useEffect(() => {
     if (!available) return;
     return () => {
       lastSentKeyRef.current = null;
-      void sendWatchState(WATCH_INACTIVE_STATE);
+      const outcome = endedRef.current;
+      void sendWatchState(
+        outcome ? buildWatchEndedState(sessionId, outcome === 'cancelled') : WATCH_INACTIVE_STATE
+      );
     };
-  }, [available]);
+  }, [available, sessionId]);
+
+  const endWorkout = useCallback(
+    (outcome: 'completed' | 'cancelled') => {
+      endedRef.current = outcome;
+      setEndedNow(outcome);
+      if (!available) return;
+      const endedState = buildWatchEndedState(sessionId, outcome === 'cancelled');
+      lastSentKeyRef.current = watchStateKey(endedState);
+      void sendWatchState(endedState);
+    },
+    [available, sessionId]
+  );
 
   // Inbound commands. Latest values via refs so the listener is attached once.
   const contextRef = useRef<WatchMessageContext | null>(null);
@@ -153,4 +193,6 @@ export function useWatchBridge(options: UseWatchBridgeOptions): void {
     void getPendingWatchMessages().then((backlog) => backlog.forEach(process));
     return unsubscribe;
   }, [available, enabled, resendState]);
+
+  return useMemo(() => ({ endWorkout }), [endWorkout]);
 }
