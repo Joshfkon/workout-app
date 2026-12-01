@@ -84,6 +84,8 @@ export interface ParsedLoseItEntry {
   date: string;
   name: string;
   type: 'food' | 'exercise';
+  /** LoseIt's Type column (Breakfast/Lunch/Dinner/Snacks) as our meal_type. */
+  meal: 'breakfast' | 'lunch' | 'dinner' | 'snack';
   quantity: number;
   units: string;
   calories: number;
@@ -257,6 +259,15 @@ function parseDuration(durationStr: string): number {
 // LOSEIT IMPORT
 // ============================================
 
+/** LoseIt's Type column names the meal ("Breakfast", "Snacks"); anything else is a snack. */
+export function loseItMeal(type: string | undefined): ParsedLoseItEntry['meal'] {
+  const t = (type ?? '').trim().toLowerCase();
+  if (t.startsWith('breakfast')) return 'breakfast';
+  if (t.startsWith('lunch')) return 'lunch';
+  if (t.startsWith('dinner')) return 'dinner';
+  return 'snack';
+}
+
 export function parseLoseItCSV(csvText: string): ParsedLoseItEntry[] {
   const rows = parseCSV(csvText) as unknown as LoseItFoodRow[];
   const entries: ParsedLoseItEntry[] = [];
@@ -269,6 +280,7 @@ export function parseLoseItCSV(csvText: string): ParsedLoseItEntry[] {
       date: row.Date,
       name: row.Name,
       type: 'food',
+      meal: loseItMeal(row.Type),
       quantity: parseFloat(row.Quantity) || 1,
       units: row.Units || 'serving',
       calories: parseFloat(row.Calories) || 0,
