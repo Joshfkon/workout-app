@@ -3,6 +3,9 @@ import MorePage from '../page';
 import { SOCIAL_ROUTE_PREFIXES } from '@/lib/socialFeatures';
 
 jest.mock('@/hooks/useDocumentTitle', () => ({ useDocumentTitle: () => {} }));
+jest.mock('@/components/dashboard/SignOutButton', () => ({
+  SignOutButton: () => <button type="button">Sign out</button>,
+}));
 
 describe('More page with the social features hidden', () => {
   it('links to no social screen and shows no Community section', () => {
@@ -18,5 +21,10 @@ describe('More page with the social features hidden', () => {
     expect(screen.queryByText('Social feed')).toBeNull();
     // Non-social links are untouched.
     expect(screen.getByText('Settings')).toBeInTheDocument();
+  });
+
+  it('offers Sign out, which the iOS app no longer shows in the hidden web header', () => {
+    render(<MorePage />);
+    expect(screen.getByTestId('more-sign-out')).toHaveTextContent('Sign out');
   });
 });

@@ -15,6 +15,7 @@ import { IMMUTABLE_GC_TIME } from '@/lib/query/queryClient';
 // Immutable-in-practice catalog: cache it long and persist to IndexedDB so
 // revisiting Exercises renders instantly instead of re-blocking on a spinner.
 import { EXERCISE_CATALOG_KEY } from '@/lib/query/exerciseCatalog';
+import { muscleLabel } from '@/lib/muscleLabel';
 const EXERCISE_CATALOG_COLUMNS =
   'id, name, primary_muscle, secondary_muscles, mechanic, form_cues, common_mistakes, equipment_required, equipment, movement_pattern, is_bodyweight, bodyweight_type, assistance_type, exercise_type, is_custom, created_by, hypertrophy_tier, stretch_under_load, resistance_profile, progression_ease, demo_gif_url, demo_thumbnail_url, youtube_video_id';
 import {
@@ -1033,8 +1034,8 @@ export default function ExercisesPage() {
                       )}
                     </div>
                     <div className="flex items-center gap-2 mt-1">
-                      <span className="text-subhead text-ink-3 capitalize">
-                        {exercise.primary_muscle}
+                      <span className="text-subhead text-ink-3">
+                        {muscleLabel(exercise.primary_muscle)}
                       </span>
                       <span className="text-ink-3">•</span>
                       <Badge variant={exercise.mechanic === 'compound' ? 'info' : 'default'} size="sm">
@@ -1118,9 +1119,12 @@ export default function ExercisesPage() {
                           </div>
                         ) : (
                           <div className="bg-fill/50 rounded-lg p-3 text-center">
-                            <p className="text-caption text-ink-3">Est 1RM</p>
+                            {/* The best estimate, so it agrees with the PR beside
+                                it (it showed the LAST session's: 72.5 next to a
+                                140 × 13 PR). formatWeight already adds the unit. */}
+                            <p className="text-caption text-ink-3">Best est. 1RM</p>
                             <p className="text-headline font-bold text-action">
-                              {formatWeight(history.estimatedE1RM, unit)} {unit}
+                              {formatWeight(history.personalRecord?.e1rm || history.estimatedE1RM, unit)}
                             </p>
                           </div>
                         )}

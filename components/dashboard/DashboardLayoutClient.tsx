@@ -118,7 +118,9 @@ export function DashboardLayoutClient({ children }: DashboardLayoutClientProps) 
       <div className="lg:pl-64">
         {/* Top header - hidden on workout pages to avoid two sticky headers at top-0 */}
         {!hideAppHeader && (
-          <header className="sticky top-0 z-30 flex items-center h-16 px-4 bg-canvas/80 backdrop-blur-lg border-b border-sep lg:px-6">
+          // native-hide: the app has bottom tabs and More for all of this;
+          // in the iPhone shell the sticky bar slid under the status bar.
+          <header className="native-hide sticky top-0 z-30 flex items-center h-16 px-4 bg-canvas/80 backdrop-blur-lg border-b border-sep lg:px-6">
           {/* Spacer for mobile menu button */}
           <div className="w-10 lg:hidden" />
 

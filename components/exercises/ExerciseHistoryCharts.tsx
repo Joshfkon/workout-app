@@ -48,7 +48,9 @@ export function ExerciseHistoryCharts({
       {activeChart === 'e1rm' && (
         <div className="h-48">
           <ResponsiveContainer width="100%" height="100%">
-            <LineChart data={chartData}>
+            {/* Sessions logged without weight have no 1RM: plotting them as 0
+                dragged the line (and, with dataMin - 5, the axis) below zero. */}
+            <LineChart data={chartData.filter((d) => d.e1rm > 0)}>
               <CartesianGrid strokeDasharray="3 3" stroke="rgb(var(--ht-sep))" />
               <XAxis
                 dataKey="date"
@@ -60,7 +62,7 @@ export function ExerciseHistoryCharts({
                 stroke="rgb(var(--ht-ink-3))"
                 fontSize={11}
                 tick={{ fill: 'rgb(var(--ht-ink-3))' }}
-                domain={['dataMin - 5', 'dataMax + 5']}
+                domain={[(min: number) => Math.max(0, Math.floor(min - 5)), (max: number) => Math.ceil(max + 5)]}
               />
               <Tooltip
                 contentStyle={{
