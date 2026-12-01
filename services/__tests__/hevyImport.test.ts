@@ -14,6 +14,8 @@ import {
   workoutDurationSeconds,
   resolveHevyExercises,
   equipmentAwareKey,
+  HEVY_ALIASES,
+  hevyCustomTags,
   hevyExerciseNames,
   filterAlreadyImported,
   HevyFormatError,
@@ -302,10 +304,85 @@ describe('exercise matching', () => {
   });
 
   it('leaves unknown names unmatched with suggestions for the user', () => {
-    const [squat, unknown] = resolveHevyExercises(['Squat (Barbell)', 'Zercher Carry'], library);
-    expect(squat.exerciseId).toBeNull();
-    expect(squat.suggestions.map((s) => s.id)).toContain('squat');
+    const [bench, unknown] = resolveHevyExercises(['Floor Press (Barbell)', 'Zercher Carry'], library);
+    expect(bench.exerciseId).toBeNull();
+    expect(bench.suggestions.map((s) => s.id)).toContain('bb-bench');
     expect(unknown.exerciseId).toBeNull();
+    expect(unknown.bestGuess).toBeUndefined();
+  });
+
+  it("maps Hevy's own names for common lifts through the alias table", () => {
+    const lib = [
+      ...library,
+      { id: 'dl', name: 'Deadlift' },
+      { id: 'ohp', name: 'Overhead Press' },
+      { id: 'skull', name: 'Skull Crusher' },
+      { id: 'pec', name: 'Pec Deck' },
+    ];
+    const r = resolveHevyExercises(
+      ['Squat (Barbell)', 'Deadlift (Barbell)', 'Overhead Press (Barbell)', 'Skullcrusher (Dumbbell)', 'Butterfly (Pec Deck)'],
+      lib
+    );
+    expect(r.map((x) => x.exerciseId)).toEqual(['squat', 'dl', 'ohp', 'skull', 'pec']);
+  });
+
+  it('skips alias targets the library does not have', () => {
+    const [r] = resolveHevyExercises(['Incline Bench Press (Barbell)'], [{ id: 'x', name: 'Incline Barbell Bench Press' }]);
+    expect(r.exerciseId).toBe('x');
+    expect(HEVY_ALIASES.get(equipmentAwareKey('Incline Bench Press (Barbell)'))?.[0]).toBe('Incline Barbell Press');
+  });
+
+  describe('best guess', () => {
+    const lib = [
+      { id: 'lat-raise', name: 'Lateral Raise', primary_muscle: 'lateral_delts', secondary_muscles: [] },
+      { id: 'cable-lat', name: 'Cable Lateral Raise', primary_muscle: 'lateral_delts', secondary_muscles: [] },
+      { id: 'legpress', name: 'Leg Press', primary_muscle: 'quads', secondary_muscles: ['glutes'] },
+      { id: 'incline-lp', name: 'Incline Leg Press', primary_muscle: 'quads', secondary_muscles: ['glutes'] },
+      { id: 'front', name: 'Front Squat' },
+      { id: 'goblet', name: 'Goblet Squat' },
+      { id: 'smith-squat', name: 'Smith Machine Squat' },
+    ];
+
+    it('preselects the one library exercise a Hevy name most likely is, without applying it silently', () => {
+      const [lat, lp] = resolveHevyExercises(['Lateral Raise (Dumbbell)', 'Leg Press (Plate Loaded)'], lib);
+      expect(lat.exerciseId).toBeNull();
+      expect(lat.bestGuess?.id).toBe('lat-raise');
+      expect(lat.suggestions[0].id).toBe('lat-raise');
+      // Fewest added words wins: "Leg Press" over "Incline Leg Press".
+      expect(lp.bestGuess?.id).toBe('legpress');
+    });
+
+    it('matches outright when only machine or cable equipment is left unsaid', () => {
+      const [lp, legpress] = resolveHevyExercises(['Leg Press (Machine)', 'Incline Leg Press (Machine)'], lib);
+      expect(lp.exerciseId).toBe('legpress');
+      expect(legpress.exerciseId).toBe('incline-lp');
+    });
+
+    it('does not guess a longer name for a one-word movement', () => {
+      const [r] = resolveHevyExercises(['Crunch'], [{ id: 'dc', name: 'Decline Crunch' }]);
+      expect(r.bestGuess).toBeUndefined();
+    });
+
+    it('never guesses an exercise with equipment the Hevy name does not have', () => {
+      const [r] = resolveHevyExercises(['Squat (Kettlebell)'], lib);
+      // Front and Goblet tie (one added word each); Smith carries other equipment.
+      expect(r.bestGuess).toBeUndefined();
+    });
+
+    it('gives a new custom the muscles of its close variant', () => {
+      const res = resolveHevyExercises(['Lateral Raise (Dumbbell)', 'Zercher Carry'], lib);
+      expect(res[0].tagsFrom?.id).toBe('lat-raise');
+      expect(res[1].tagsFrom).toBeUndefined();
+      expect(hevyCustomTags(res)).toEqual({
+        'Lateral Raise (Dumbbell)': { primary_muscle: 'lateral_delts', secondary_muscles: [] },
+      });
+    });
+
+    it('does not borrow tags from a library row fetched without them', () => {
+      const [r] = resolveHevyExercises(['Goblet Squat (Dumbbell)'], [{ id: 'goblet', name: 'Goblet Squat' }]);
+      expect(r.bestGuess?.id).toBe('goblet');
+      expect(r.tagsFrom).toBeUndefined();
+    });
   });
 
   it('lists each exercise name once', () => {
