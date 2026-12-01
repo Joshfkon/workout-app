@@ -33,7 +33,7 @@ jest.mock('@/lib/integrations/capacitor-stub', () => ({
   Capacitor: { isNativePlatform: () => native, getPlatform: () => (native ? 'ios' : 'web') },
 }));
 
-import { addWatchMessageListener, sendWatchState } from '../watchBridge';
+import { addWatchHeartRateListener, addWatchMessageListener, sendWatchState } from '../watchBridge';
 import { WATCH_INACTIVE_STATE } from '../protocol';
 
 function settleWithin<T>(p: Promise<T>, ms = 500): Promise<T> {
@@ -58,6 +58,16 @@ describe('watchBridge', () => {
     await Promise.resolve();
     unsubscribe();
     expect(remove).toHaveBeenCalled();
+  });
+
+  it('listens for heart rate on its own event, not the persisted command channel', () => {
+    const received: unknown[] = [];
+    const unsubscribe = addWatchHeartRateListener((m) => received.push(m));
+    const reg = calls.filter((c) => c.method === 'addListener').pop();
+    expect(reg?.args[0]).toBe('watchHeartRate');
+    listener?.({ message: { type: 'heartRate', bpm: 120 } });
+    expect(received).toEqual([{ type: 'heartRate', bpm: 120 }]);
+    unsubscribe();
   });
 });
 

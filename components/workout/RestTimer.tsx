@@ -16,6 +16,7 @@
  * Skip on the right; elapsed progress as a thin bar along the bottom edge.
  */
 
+import type { ReactNode } from 'react';
 import { formatDuration } from '@/lib/utils';
 import { InfoTooltip } from '@/components/ui';
 import { TOOLTIP_CONTENT } from '@/types/education';
@@ -70,6 +71,11 @@ export interface RestTimerProps {
    * the first rest of a session only). Text from restIntroText.
    */
   showIntro?: boolean;
+  /**
+   * Live heart rate from the Apple Watch (components/workout/WatchHeartRate),
+   * display-only. Renders nothing without a watch.
+   */
+  heartRate?: ReactNode;
 }
 
 export function RestTimer({
@@ -83,6 +89,7 @@ export function RestTimer({
   adjustmentNote,
   onBarTap,
   showIntro = false,
+  heartRate,
 }: RestTimerProps) {
   const beginner = useBeginnerMode();
   const elapsedFraction =
@@ -115,6 +122,7 @@ export function RestTimer({
               <InfoTooltip term="REST_PERIODS" position="top" />
             )}
           </span>
+          {heartRate}
         </span>
         <span
           className={`block text-large-title font-bold leading-8 tabular-nums ${

@@ -10,6 +10,10 @@ import WatchKit
 final class WorkoutStore: NSObject, ObservableObject {
     static let stateKey = "state"
     static let commandKey = "command"
+    static let heartRateKey = "heartRate"
+
+    /// The HealthKit workout session that follows the phone's workout and streams live HR.
+    let heartRate: HeartRateSession
 
     @Published private(set) var phone: WatchWorkoutState = .inactive
     @Published var weight: Double = 0
@@ -36,8 +40,10 @@ final class WorkoutStore: NSObject, ObservableObject {
     private var awaitingFromKey: String?
     private var restHapticTask: Task<Void, Never>?
 
-    override init() {
+    init(heartRate: HeartRateSession) {
+        self.heartRate = heartRate
         super.init()
+        heartRate.onHeartRate = { [weak self] bpm, date in self?.sendHeartRate(bpm: bpm, at: date) }
         if WCSession.isSupported() {
             WCSession.default.delegate = self
             WCSession.default.activate()
@@ -55,9 +61,13 @@ final class WorkoutStore: NSObject, ObservableObject {
 
     // MARK: - Phone state
 
-    func apply(_ state: WatchWorkoutState) {
+    /// `live` is false for the application context left over from before this
+    /// launch: it may describe a workout the phone has long since left, so it
+    /// updates the screen but never starts a Health workout session.
+    func apply(_ state: WatchWorkoutState, live: Bool = true) {
         guard state.v == watchProtocolVersion else { return }
         phone = state
+        followWithHealthSession(state, live: live)
         guard state.active, let blockId = state.blockId, let phoneSet = state.setNumber else {
             pendingLogs = 0
             awaitingPhone = false
@@ -97,6 +107,16 @@ final class WorkoutStore: NSObject, ObservableObject {
             startRest(until: rest.endDate, total: rest.totalSeconds)
         } else if pendingLogs == 0 {
             stopRest()
+        }
+    }
+
+    private func followWithHealthSession(_ state: WatchWorkoutState, live: Bool) {
+        if state.active, let sessionId = state.sessionId {
+            if live { heartRate.phoneWorkoutActive(sessionId: sessionId) }
+        } else if let ended = state.endedSessionId {
+            heartRate.phoneWorkoutEnded(sessionId: ended, discard: state.discardWorkout ?? false)
+        } else if !state.active {
+            heartRate.phoneWorkoutInactive()
         }
     }
 
@@ -186,10 +206,21 @@ final class WorkoutStore: NSObject, ObservableObject {
         }
     }
 
-    fileprivate func receive(_ payload: [String: Any]) {
+    /// Live heart rate for the phone's workout page. Only when the phone is
+    /// reachable: a reading that can't arrive now is worthless later.
+    private func sendHeartRate(bpm: Int, at date: Date) {
+        guard WCSession.isSupported() else { return }
+        let session = WCSession.default
+        guard session.activationState == .activated, session.isReachable,
+              let data = try? JSONSerialization.data(withJSONObject: heartRatePayload(
+                  sessionId: heartRate.sessionId ?? phone.sessionId, bpm: bpm, at: date)) else { return }
+        session.sendMessage([Self.heartRateKey: data], replyHandler: nil, errorHandler: nil)
+    }
+
+    fileprivate func receive(_ payload: [String: Any], live: Bool = true) {
         guard let data = payload[Self.stateKey] as? Data,
               let state = try? JSONDecoder().decode(WatchWorkoutState.self, from: data) else { return }
-        apply(state)
+        apply(state, live: live)
     }
 }
 
@@ -198,7 +229,7 @@ extension WorkoutStore: WCSessionDelegate {
                              error: Error?) {
         let context = session.receivedApplicationContext
         Task { @MainActor in
-            self.receive(context)
+            self.receive(context, live: false)
             self.requestState()
         }
     }

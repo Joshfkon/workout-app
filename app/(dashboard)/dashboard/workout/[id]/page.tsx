@@ -42,6 +42,9 @@ import {
 } from '@tabler/icons-react';
 import { useRestTimer } from '@/hooks/useRestTimer';
 import { useWatchBridge } from '@/hooks/useWatchBridge';
+import { useWatchHeartRateListener } from '@/hooks/useWatchHeartRate';
+import { LiveHeartRate, SetHeartRateLine } from '@/components/workout/WatchHeartRate';
+import { estimateSetWorkSeconds } from '@/lib/watch/heartRate';
 import { useKeyboardOpen } from '@/hooks/useKeyboardOpen';
 import { usePendingWorkoutBuildStage, usePendingWorkoutPreview } from '@/hooks/usePendingWorkoutBuild';
 import {
@@ -149,7 +152,7 @@ import {
 import { generateWarmupProtocol, isMuscleWarmedUp } from '@/services/progressionEngine';
 import { evaluateWarmupReadiness } from '@/services/warmupEngine';
 import { MUSCLE_GROUPS, muscleMatchesGroup, rirToRpe, rpeToRir, STANDARD_MUSCLE_DISPLAY_NAMES } from '@/types/schema';
-import { getSetReps, formatSetCount } from '@/services/shared/setModality';
+import { getSetReps, getSetDuration, formatSetCount } from '@/services/shared/setModality';
 import { useUserPreferences } from '@/hooks/useUserPreferences';
 import { standingAreasToCheckInInjuries } from '@/lib/training/standingInjuries';
 import { quickWeightEstimate, quickWeightEstimateWithCalibration, type WorkingWeightRecommendation, type TransferCandidate } from '@/services/weightEstimationEngine';
@@ -6247,6 +6250,8 @@ export default function WorkoutPage() {
       // Clear store state and navigate back to dashboard. A cancelled
       // workout must not leave a rest countdown (or its notification) behind.
       restTimer.dismiss();
+      // Before navigating away: the watch discards its Health workout.
+      watchControls.endWorkout('cancelled');
       endWorkoutSession();
       // Home's resume button and hero re-read live state (useLiveHeroWorkout).
       void queryClient.invalidateQueries({ queryKey: ['workout'] });
@@ -6841,8 +6846,12 @@ export default function WorkoutPage() {
         : null,
     [watchRestEndsAtS, restTimer.initialSeconds]
   );
-  useWatchBridge({
+  const watchControls = useWatchBridge({
     enabled: phase === 'workout' && !showFinishConfirm,
+    // Finishing moves to the summary (the workout is saved as completed
+    // there); the watch then ends + saves its Health workout. Cancel calls
+    // watchControls.endWorkout('cancelled') itself before navigating away.
+    ended: phase === 'summary' ? 'completed' : null,
     sessionId,
     blocks,
     currentBlockIndex,
@@ -6861,6 +6870,47 @@ export default function WorkoutPage() {
     },
     finishWorkout: handleWorkoutComplete,
   });
+
+  // Apple Watch live heart rate (display-only, like motion — never read by
+  // suggestions, RIR, progression or rest). Readings are kept in memory; the
+  // rest timer shows the live BPM and each completed set its avg / max and
+  // the HR at the end of the rest before it. Nothing renders without a watch.
+  useWatchHeartRateListener(phase === 'workout', sessionId);
+  const heartRateSetsRef = useRef(completedSets);
+  heartRateSetsRef.current = completedSets;
+  const heartRateBlocksRef = useRef(blocks);
+  heartRateBlocksRef.current = blocks;
+  // Stable identity so the memoized ExerciseCards don't re-render for it;
+  // each line subscribes to the readings itself.
+  const renderSetHeartRate = useCallback(
+    (set: SetLog) => {
+      const loggedAtMs = Date.parse(set.loggedAt);
+      if (!Number.isFinite(loggedAtMs)) return null;
+      let previousLoggedAtMs: number | null = null;
+      for (const other of heartRateSetsRef.current) {
+        const t = Date.parse(other.loggedAt);
+        if (other.id !== set.id && t < loggedAtMs && (previousLoggedAtMs == null || t > previousLoggedAtMs)) {
+          previousLoggedAtMs = t;
+        }
+      }
+      const exercise = heartRateBlocksRef.current.find((b) => b.id === set.exerciseBlockId)?.exercise;
+      const heldSeconds = getSetDuration(set, exercise);
+      const workSeconds =
+        heldSeconds != null
+          ? estimateSetWorkSeconds(heldSeconds, true)
+          : estimateSetWorkSeconds(getSetReps(set, exercise) ?? 0, false);
+      return (
+        <SetHeartRateLine
+          sessionId={sessionId}
+          setNumber={set.setNumber}
+          loggedAtMs={loggedAtMs}
+          workSeconds={workSeconds}
+          previousLoggedAtMs={previousLoggedAtMs}
+        />
+      );
+    },
+    [sessionId]
+  );
 
   if (holdingPreview && heldPreview) {
     return (
@@ -8317,6 +8367,7 @@ export default function WorkoutPage() {
                     motionSets={motionCaptureEnabled ? motionCardProps.sets[block.id] : undefined}
                     motionLatest={motionCaptureEnabled ? motionCardProps.latest[block.id] ?? null : null}
                     renderMotionSheet={motionCaptureEnabled ? renderMotionSheet : undefined}
+                    completedSetExtra={renderSetHeartRate}
                   />
 
                   {/* Rest timer renders as a fixed bottom bar at page level (P0-5) */}
@@ -8618,6 +8669,7 @@ export default function WorkoutPage() {
               }
               adjustmentNote={restAdjustmentNote}
               showIntro={restIntro === 'showing'}
+              heartRate={<LiveHeartRate sessionId={sessionId} />}
               onBarTap={() => {
                 document
                   .getElementById(`exercise-${currentBlockIndex}`)

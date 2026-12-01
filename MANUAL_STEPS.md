@@ -39,10 +39,10 @@ HealthKit read access requires `NSHealthShareUsageDescription`. Add to
 <string>HyperTrack reads your sleep, steps, active energy, and heart-rate data from Apple Health to improve recovery and calorie estimates.</string>
 ```
 
-We request **no write access**, so `NSHealthUpdateUsageDescription` is not
-required. (If Apple review or a plugin update ever complains about its
-absence, add it with a "HyperTrack does not write health data." string — it
-is only shown if a write request is ever made, which we never do.)
+The iPhone app requests **no write access**. `NSHealthUpdateUsageDescription`
+is present anyway (App Store Connect requires it) and says that the Apple
+Watch app saves strength workouts: the watch target requests workout write +
+heart-rate read on the watch for its live workout session.
 
 ## 3. Regenerate provisioning
 

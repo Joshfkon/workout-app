@@ -67,8 +67,11 @@ permission is requested without its usage string.
 Notes:
 - **`NSHealthUpdateUsageDescription` is required** even though the HealthKit
   integration is read-only (`write: []`): the plugin links the write APIs, and
-  App Store Connect rejects the upload without it. The string says the app
-  never writes to Health.
+  App Store Connect rejects the upload without it. The iPhone app still never
+  writes to Health; the string says the Apple Watch app saves strength
+  workouts (the watch target has its own Health usage strings, HealthKit
+  entitlement and `workout-processing` background mode, for the live
+  heart-rate workout session).
 - The default HealthKit permission request covers sleep, steps, active energy (calories), 
   and heart-rate data (HRV and resting HR). Workouts are NOT requested by default — 
   they're only available if callers explicitly pass `workouts` in the permissions array.

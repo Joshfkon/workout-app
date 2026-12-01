@@ -1,6 +1,9 @@
 import {
+  WATCH_INACTIVE_STATE,
   WATCH_PROTOCOL_VERSION,
+  buildWatchEndedState,
   buildWatchState,
+  parseWatchHeartRate,
   createMessageDeduper,
   neighborBlockIndex,
   parseWatchCommand,
@@ -231,5 +234,68 @@ describe('neighborBlockIndex', () => {
     expect(neighborBlockIndex(blocks, 2, 'prev', new Set(['b']))).toBe(0);
     expect(neighborBlockIndex(blocks, 3, 'next', new Set())).toBe(-1);
     expect(neighborBlockIndex(blocks, 0, 'prev', new Set())).toBe(-1);
+  });
+});
+
+describe('parseWatchHeartRate', () => {
+  const now = 1_700_000_000_000;
+  const msg = (over: Record<string, unknown> = {}) => ({
+    v: WATCH_PROTOCOL_VERSION,
+    type: 'heartRate',
+    sessionId: 's1',
+    bpm: 132.4,
+    at: now - 2_000,
+    ...over,
+  });
+
+  it('accepts a fresh, in-range reading and rounds the BPM', () => {
+    expect(parseWatchHeartRate(msg(), now)).toEqual({ type: 'heartRate', sessionId: 's1', bpm: 132, at: now - 2_000 });
+  });
+
+  it('accepts a reading not yet tagged with a workout (watch launched by the phone)', () => {
+    expect(parseWatchHeartRate(msg({ sessionId: null }), now)?.sessionId).toBeNull();
+    expect(parseWatchHeartRate(msg({ sessionId: undefined }), now)?.sessionId).toBeNull();
+  });
+
+  it.each([
+    ['not an object', 'heartRate'],
+    ['wrong type', msg({ type: 'logSet' })],
+    ['newer protocol', msg({ v: WATCH_PROTOCOL_VERSION + 1 })],
+    ['bpm too low', msg({ bpm: 10 })],
+    ['bpm too high', msg({ bpm: 300 })],
+    ['bpm NaN', msg({ bpm: Number.NaN })],
+    ['bpm as string', msg({ bpm: '120' })],
+    ['missing time', msg({ at: undefined })],
+    ['stale reading', msg({ at: now - 60_000 })],
+    ['far-future reading', msg({ at: now + 60_000 })],
+    ['bad session id', msg({ sessionId: 42 })],
+    ['empty session id', msg({ sessionId: '' })],
+  ])('rejects %s', (_label, raw) => {
+    expect(parseWatchHeartRate(raw, now)).toBeNull();
+  });
+
+  it('is not a command: parseWatchCommand ignores it', () => {
+    expect(parseWatchCommand({ ...msg(), id: 'x' })).toBeNull();
+  });
+});
+
+describe('ended state', () => {
+  it('tells the watch which workout ended, and whether to discard it', () => {
+    expect(buildWatchEndedState('s1', false)).toEqual({ v: WATCH_PROTOCOL_VERSION, active: false, endedSessionId: 's1' });
+    expect(buildWatchEndedState('s1', true)).toEqual({
+      v: WATCH_PROTOCOL_VERSION,
+      active: false,
+      endedSessionId: 's1',
+      discardWorkout: true,
+    });
+  });
+
+  it('has a different change key from a plain inactive state, so it is always sent', () => {
+    const keys = new Set([
+      watchStateKey(WATCH_INACTIVE_STATE),
+      watchStateKey(buildWatchEndedState('s1', false)),
+      watchStateKey(buildWatchEndedState('s1', true)),
+    ]);
+    expect(keys.size).toBe(3);
   });
 });

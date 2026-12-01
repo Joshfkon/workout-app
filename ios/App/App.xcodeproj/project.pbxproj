@@ -33,6 +33,7 @@
 	57A7C0DE2FE9000000000004 /* ContentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 57A7C0DE2FE9000000000013 /* ContentView.swift */; };
 	57A7C0DE2FE9000000000005 /* WorkoutStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 57A7C0DE2FE9000000000014 /* WorkoutStore.swift */; };
 	57A7C0DE2FE9000000000006 /* WatchModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = 57A7C0DE2FE9000000000015 /* WatchModels.swift */; };
+	57A7C0DE2FE9000000000009 /* HeartRateSession.swift in Sources */ = {isa = PBXBuildFile; fileRef = 57A7C0DE2FE9000000000017 /* HeartRateSession.swift */; };
 	57A7C0DE2FE9000000000007 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 57A7C0DE2FE9000000000016 /* Assets.xcassets */; };
 	57A7C0DE2FE9000000000008 /* HyperTrackWatch.app in Embed Watch Content */ = {isa = PBXBuildFile; fileRef = 57A7C0DE2FE9000000000020 /* HyperTrackWatch.app */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 /* End PBXBuildFile section */
@@ -68,6 +69,9 @@
 	57A7C0DE2FE9000000000013 /* ContentView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContentView.swift; sourceTree = "<group>"; };
 	57A7C0DE2FE9000000000014 /* WorkoutStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorkoutStore.swift; sourceTree = "<group>"; };
 	57A7C0DE2FE9000000000015 /* WatchModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WatchModels.swift; sourceTree = "<group>"; };
+	57A7C0DE2FE9000000000017 /* HeartRateSession.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HeartRateSession.swift; sourceTree = "<group>"; };
+	57A7C0DE2FE9000000000018 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+	57A7C0DE2FE9000000000019 /* HyperTrackWatch.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = HyperTrackWatch.entitlements; sourceTree = "<group>"; };
 	57A7C0DE2FE9000000000016 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 	57A7C0DE2FE9000000000020 /* HyperTrackWatch.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = HyperTrackWatch.app; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
@@ -213,7 +217,10 @@
 			57A7C0DE2FE9000000000013 /* ContentView.swift */,
 			57A7C0DE2FE9000000000014 /* WorkoutStore.swift */,
 			57A7C0DE2FE9000000000015 /* WatchModels.swift */,
+			57A7C0DE2FE9000000000017 /* HeartRateSession.swift */,
 			57A7C0DE2FE9000000000016 /* Assets.xcassets */,
+			57A7C0DE2FE9000000000018 /* Info.plist */,
+			57A7C0DE2FE9000000000019 /* HyperTrackWatch.entitlements */,
 		);
 		path = HyperTrackWatch;
 		sourceTree = "<group>";
@@ -394,6 +401,7 @@
 				57A7C0DE2FE9000000000004 /* ContentView.swift in Sources */,
 				57A7C0DE2FE9000000000005 /* WorkoutStore.swift in Sources */,
 				57A7C0DE2FE9000000000006 /* WatchModels.swift in Sources */,
+				57A7C0DE2FE9000000000009 /* HeartRateSession.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -648,12 +656,16 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_ENTITLEMENTS = HyperTrackWatch/HyperTrackWatch.entitlements;
 				CODE_SIGN_IDENTITY = "Apple Development";
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 7;
 				DEVELOPMENT_TEAM = 5LBB8BWZB3;
 				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = HyperTrackWatch/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = HyperTrack;
+				INFOPLIST_KEY_NSHealthShareUsageDescription = "HyperTrack reads your heart rate during a workout to show it live on your iPhone.";
+				INFOPLIST_KEY_NSHealthUpdateUsageDescription = "HyperTrack saves your strength workouts to Apple Health so they count toward your Activity rings.";
 				INFOPLIST_KEY_UISupportedInterfaceOrientations = (
 					UIInterfaceOrientationPortrait,
 					UIInterfaceOrientationPortraitUpsideDown,
@@ -681,12 +693,16 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_ENTITLEMENTS = HyperTrackWatch/HyperTrackWatch.entitlements;
 				CODE_SIGN_IDENTITY = "Apple Development";
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 7;
 				DEVELOPMENT_TEAM = 5LBB8BWZB3;
 				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = HyperTrackWatch/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = HyperTrack;
+				INFOPLIST_KEY_NSHealthShareUsageDescription = "HyperTrack reads your heart rate during a workout to show it live on your iPhone.";
+				INFOPLIST_KEY_NSHealthUpdateUsageDescription = "HyperTrack saves your strength workouts to Apple Health so they count toward your Activity rings.";
 				INFOPLIST_KEY_UISupportedInterfaceOrientations = (
 					UIInterfaceOrientationPortrait,
 					UIInterfaceOrientationPortraitUpsideDown,

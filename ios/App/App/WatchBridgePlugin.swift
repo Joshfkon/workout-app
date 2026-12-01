@@ -1,5 +1,6 @@
 import Foundation
 import Capacitor
+import HealthKit
 import WatchConnectivity
 
 /// Native half of the Apple Watch bridge (JS: `lib/watch/watchBridge.ts`).
@@ -16,6 +17,13 @@ import WatchConnectivity
 /// the webview was unavailable survives a process kill or bridge reload; the
 /// page reads the backlog with `getPendingMessages` when it starts listening.
 /// JS validates and de-duplicates every message (`lib/watch/protocol.ts`).
+///
+/// Live heart rate from the watch's HealthKit workout session arrives under its
+/// own `heartRate` key and goes to JS as `watchHeartRate` events: NOT
+/// persisted or retained — a reading every few seconds is only worth showing
+/// now. When the page first sends an active state for a workout, the watch
+/// app is launched into its workout session (`startWatchApp`), so heart rate
+/// flows without the lifter opening the watch app first.
 @objc(WatchBridgePlugin)
 public class WatchBridgePlugin: CAPPlugin, CAPBridgedPlugin, WCSessionDelegate {
     public let identifier = "WatchBridgePlugin"
@@ -29,9 +37,15 @@ public class WatchBridgePlugin: CAPPlugin, CAPBridgedPlugin, WCSessionDelegate {
     static let stateKey = "state"
     static let commandKey = "command"
     static let messageEvent = "watchMessage"
+    static let heartRateKey = "heartRate"
+    static let heartRateEvent = "watchHeartRate"
     static let pendingKey = "watchBridge.pendingCommands"
     /// Far more than a workout can produce; a cap so a broken page can't grow it forever.
     static let pendingLimit = 200
+
+    private let healthStore = HKHealthStore()
+    /// Workouts the watch app was already launched for in this process.
+    private var launchedWatchFor = Set<String>()
 
     private var session: WCSession? {
         WCSession.isSupported() ? WCSession.default : nil
@@ -57,6 +71,7 @@ public class WatchBridgePlugin: CAPPlugin, CAPBridgedPlugin, WCSessionDelegate {
         do {
             // JSON bytes, not the dictionary: JS nulls become NSNull, which
             // isn't a property-list type and would make WatchConnectivity throw.
+            launchWatchWorkoutIfNeeded(state)
             let data = try JSONSerialization.data(withJSONObject: state)
             try session.updateApplicationContext([Self.stateKey: data])
             if session.isReachable {
@@ -90,6 +105,23 @@ public class WatchBridgePlugin: CAPPlugin, CAPBridgedPlugin, WCSessionDelegate {
         }
     }
 
+    /// Wake the watch app into its workout session the first time the page
+    /// shows an active workout. The watch ignores it when a session is already
+    /// running (e.g. after the phone app restarted mid-workout).
+    private func launchWatchWorkoutIfNeeded(_ state: JSObject) {
+        guard HKHealthStore.isHealthDataAvailable(),
+              state["active"] as? Bool == true,
+              let sessionId = state["sessionId"] as? String,
+              !launchedWatchFor.contains(sessionId) else { return }
+        launchedWatchFor.insert(sessionId)
+        let configuration = HKWorkoutConfiguration()
+        configuration.activityType = .traditionalStrengthTraining
+        configuration.locationType = .indoor
+        healthStore.startWatchApp(with: configuration) { _, _ in
+            // Best effort: the watch also starts its session when it next sees an active state.
+        }
+    }
+
     // MARK: - Inbound
 
     private static func loadPending() -> [Data] {
@@ -103,6 +135,13 @@ public class WatchBridgePlugin: CAPPlugin, CAPBridgedPlugin, WCSessionDelegate {
     }
 
     private func forward(_ payload: [String: Any]) {
+        if let data = payload[Self.heartRateKey] as? Data {
+            guard let message = Self.decode(data) else { return }
+            DispatchQueue.main.async {
+                self.notifyListeners(Self.heartRateEvent, data: ["message": message], retainUntilConsumed: false)
+            }
+            return
+        }
         guard let data = payload[Self.commandKey] as? Data, let message = Self.decode(data) else { return }
         DispatchQueue.main.async {
             // Persist first: delivery to JS is best-effort until it acks.
