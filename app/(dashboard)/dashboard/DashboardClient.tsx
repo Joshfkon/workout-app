@@ -2,6 +2,9 @@
 
 import { addFoodHref } from '@/lib/nutrition/addFoodLink';
 import { useState, useEffect, useMemo, useCallback } from 'react';
+import { getSessionFromProgramData } from '@/services/mesocycleHelpers';
+import { sessionIndexFromCompleted } from '@/lib/training/mesocycleProgress';
+import type { FullProgramRecommendation } from '@/types/schema';
 import dynamic from 'next/dynamic';
 import { useRouter } from 'next/navigation';
 import { IconAlertTriangle } from '@tabler/icons-react';
@@ -350,7 +353,6 @@ export function DashboardClient({ initialData }: DashboardClientProps) {
   const isFreestyle = trainingStyle === 'freestyle';
   const planMesocycle = isFreestyle ? null : activeMesocycle;
   const heroWorkout = useLiveHeroWorkout(isFreestyle ? freestyleTodaysWorkout : todaysWorkout);
-  const heroScheduled = isFreestyle ? null : scheduledWorkout;
   const [nutritionTotals, setNutritionTotals] = useState<NutritionTotals>(initialData?.nutritionTotals ?? { calories: 0, protein: 0, carbs: 0, fat: 0 });
   const [nutritionTargets, setNutritionTargets] = useState<NutritionTargets | null>(initialData?.nutritionTargets ?? null);
   // Seed from server initialData (item 6) so the atrophy card renders in the
@@ -398,6 +400,24 @@ export function DashboardClient({ initialData }: DashboardClientProps) {
   const [startWorkoutError, setStartWorkoutError] = useState<string | null>(null);
   // Full active mesocycle row with all fields for startMesocycleWorkoutSession
   const [fullActiveMeso, setFullActiveMeso] = useState<ActiveMesocycleRow | null>(null);
+  // The hero names the session "Start today's workout" will build. That is the
+  // program slot picked by sessions COMPLETED (lib/training/startMesocycleSession),
+  // not the calendar day; when the two disagree the calendar name ("Lower A")
+  // headed an upper-body workout. The full row (program_data) arrives on idle,
+  // so until then — or with no program session — the calendar name stands.
+  const heroScheduled = useMemo(() => {
+    if (isFreestyle || !scheduledWorkout) return null;
+    const meso = fullActiveMeso && fullActiveMeso.id === activeMesocycle?.id ? fullActiveMeso : null;
+    if (!meso || !activeMesocycle) return scheduledWorkout;
+    const slot = getSessionFromProgramData(
+      meso.program_data as FullProgramRecommendation | null,
+      sessionIndexFromCompleted(activeMesocycle.workoutsCompleted, meso.days_per_week),
+      meso.current_week,
+      meso.total_weeks
+    );
+    if (!slot?.exercises.length || slot.dayName === scheduledWorkout.dayName) return scheduledWorkout;
+    return { ...scheduledWorkout, dayName: slot.dayName };
+  }, [isFreestyle, scheduledWorkout, fullActiveMeso, activeMesocycle]);
   const activeMesocycleId = planMesocycle?.id ?? null;
 
   // The server snapshot leaves out the full mesocycle row (program_data is

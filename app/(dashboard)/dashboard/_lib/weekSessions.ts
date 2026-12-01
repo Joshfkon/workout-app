@@ -21,8 +21,8 @@ export interface WeekSessions {
 /**
  * Count completed vs expected sessions inside the current mesocycle week
  * (weeks run in 7-day windows from start_date). Expected = sessions planned
- * in the window, falling back to days_per_week when none are scheduled yet
- * (sessions can be generated lazily).
+ * in the window or days_per_week, whichever is larger (sessions are
+ * generated lazily, so planned rows alone undercount).
  */
 export function computeWeekSessions(
   sessions: WeekSessionRow[],
@@ -50,7 +50,11 @@ export function computeWeekSessions(
     }
   }
 
-  const total = Math.max(planned > 0 ? planned : daysPerWeek || 0, done);
+  // Sessions are generated lazily, so planned rows undercount the week: one
+  // started-then-discarded workout left a single planned row and the header
+  // read "0/1 sessions" on a 5-day block. days_per_week is the floor; planned
+  // rows can only raise it (an extra session the user scheduled).
+  const total = Math.max(planned, daysPerWeek || 0, done);
   if (total === 0) return null;
   return { done: Math.min(done, total), total };
 }
