@@ -622,7 +622,10 @@ export function computeLiftTrends(
     if (programStart) {
       const before = sorted.filter((s) => s.sessionDate < programStart).length;
       const since = sorted.length - before;
-      if (before > 0 && since < MIN_SESSIONS_FOR_TREND) {
+      // No sessions since the switch means nothing is mixed yet: the trend is the
+      // old program's, intact. (Gating that case labelled every lift
+      // "Rebuilding" the day a block started, including right after an import.)
+      if (before > 0 && since > 0 && since < MIN_SESSIONS_FOR_TREND) {
         lowConfidence = true;
         calibrationReason = 'program_change';
       }

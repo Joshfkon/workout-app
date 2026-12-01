@@ -143,7 +143,11 @@ function PricingContent() {
         </div>
       )}
 
-      {/* Promo Code Box */}
+      {/* Promo Code Box — web only. In the iOS app a code that unlocks paid
+          features is an unlock mechanism other than in-app purchase, which
+          App Review rejects under Guideline 3.1.1. Codes redeemed on the web
+          still apply in the app (the plan lives on the account). */}
+      {!isNative && (
       <Card className="border-action/20 bg-action/5 ">
         <CardContent className="p-6">
           <div className="flex items-center gap-3 mb-4">
@@ -186,6 +190,7 @@ function PricingContent() {
           )}
         </CardContent>
       </Card>
+      )}
 
       {/* iOS with the purchases plugin: App Store subscriptions (Guideline
           3.1.1: a subscription unlocked in the app is sold in the app). An
@@ -199,7 +204,7 @@ function PricingContent() {
             <h2 className="text-headline font-semibold text-ink">Plans &amp; billing are managed on the web</h2>
             <p className="text-subhead text-ink-2 max-w-md mx-auto">
               Already subscribed? Your plan is active here automatically. You can compare what each
-              plan includes below, or redeem a promo code above.
+              plan includes below.
             </p>
           </CardContent>
         </Card>

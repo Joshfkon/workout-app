@@ -260,8 +260,8 @@ export function WorkoutVolumeStrip({
             className="px-0.5 mb-1.5 text-caption text-ink-3"
             data-testid="workout-volume-strip-legend"
           >
-            counted = sets that count toward growth, weighted by how hard they were · no effort = sets
-            logged without an effort rating, so not counted yet ·
+            counted = sets that count toward growth, weighted by how hard they were · unrated = sets
+            logged without an effort rating (imports, for example), shown but not counted ·
             low–high = useful weekly sets, from the minimum that grows muscle (MEV) to the most you
             recover from (MRV)
           </p>
@@ -303,6 +303,28 @@ export function WorkoutVolumeStrip({
                 {isLoading ? (
                   <span className="inline-block h-4 w-8 rounded bg-sep animate-pulse" aria-hidden />
                 ) : (
+                  row.unratedSets > 0 ? (
+                    // Some sets carry no effort rating (imports, or logged
+                    // without the chips). They are excluded from "counted"
+                    // (services/effectiveVolume), so leading with that number
+                    // read "0 counted" for a user whose whole history came from
+                    // Hevy. Lead with the sets actually done instead, and say
+                    // how many are unrated — both halves stay visible.
+                    <>
+                      <span
+                        className={`text-subhead font-semibold tabular-nums ${rowTextClass(row)}`}
+                        data-testid={`workout-volume-sets-${row.muscle}`}
+                      >
+                        {row.sets}
+                        <span className="text-caption font-normal text-ink-3"> sets</span>
+                      </span>
+                      <span className="block text-caption tabular-nums text-ink-3">
+                        {row.unratedSets >= row.sets
+                          ? 'no effort ratings'
+                          : `${formatEffectiveVolume(row.effectiveSets)} counted · ${formatEffectiveVolume(row.unratedSets)} unrated`}
+                      </span>
+                    </>
+                  ) : (
                   <>
                     <span
                       className={`text-subhead font-semibold tabular-nums ${rowTextClass(row)}`}
@@ -316,15 +338,9 @@ export function WorkoutVolumeStrip({
                     </span>
                     <span className="block text-caption tabular-nums text-ink-3">
                       of {row.sets} sets
-                      {/* Unrated sets are EXCLUDED from the effective number
-                          (services/effectiveVolume) — surfacing the count here
-                          is the other half of that rule: never an effective
-                          value silently computed over a subset. */}
-                      {row.unratedSets > 0 && (
-                        <span className="text-status-warn"> · {formatEffectiveVolume(row.unratedSets)} no effort</span>
-                      )}
                     </span>
                   </>
+                  )
                 )}
               </div>
               <div className="mt-1.5 relative h-1.5 rounded-full bg-fill overflow-visible">
