@@ -33,6 +33,12 @@ export interface BasicExerciseInput {
   name: string;
   /** Primary muscle targeted (required) - can be MuscleGroup or DetailedMuscleGroup */
   primaryMuscle: string;
+  /**
+   * True when primaryMuscle is only a keyword guess from the name (file
+   * imports) rather than the user's choice: the prompt then asks the model to
+   * correct it, and its answer replaces the guess.
+   */
+  primaryMuscleIsGuess?: boolean;
   /** Equipment used (required) */
   equipment: Equipment;
   /** Optional description to help AI understand the movement */

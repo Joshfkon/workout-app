@@ -8,7 +8,9 @@
  * 2. AI Review: User reviews and adjusts AI-completed metadata
  */
 
-import { useState } from 'react';
+import { useContext, useState } from 'react';
+import { QueryClientContext } from '@tanstack/react-query';
+import { EXERCISE_CATALOG_KEY } from '@/lib/query/exerciseCatalog';
 import { useRouter } from 'next/navigation';
 import { CustomExerciseBasicForm } from './CustomExerciseBasicForm';
 import { CustomExerciseReviewForm } from './CustomExerciseReviewForm';
@@ -35,6 +37,8 @@ export function CreateCustomExercise({
   initialName,
 }: CreateCustomExerciseProps) {
   const router = useRouter();
+  // Optional: the form also renders outside a QueryClientProvider (tests).
+  const queryClient = useContext(QueryClientContext);
   const [phase, setPhase] = useState<Phase>('input');
   const [isLoading, setIsLoading] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
@@ -156,6 +160,9 @@ export function CreateCustomExercise({
       }
 
       clearExerciseCache();
+      // The library's catalog is cached for a day and persisted; without
+      // this the new exercise is missing from Train → Exercises.
+      void queryClient?.invalidateQueries({ queryKey: EXERCISE_CATALOG_KEY });
       onSuccess?.(exercise.id);
     } catch (err: any) {
       // Check for duplicate name error (PostgreSQL error code 23505)
@@ -238,6 +245,9 @@ export function CreateCustomExercise({
       }
 
       clearExerciseCache();
+      // The library's catalog is cached for a day and persisted; without
+      // this the new exercise is missing from Train → Exercises.
+      void queryClient?.invalidateQueries({ queryKey: EXERCISE_CATALOG_KEY });
       
       // Show nudge about secondaries after saving with basics only
       setSavedExerciseId(exercise.id);

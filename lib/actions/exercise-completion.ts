@@ -19,6 +19,15 @@ import {
   type AIResponse,
 } from '@/lib/exercises/exercise-ai-completion';
 import { getExerciseById, getExercises } from '@/services/exerciseService';
+import { resolveMuscleToStandard } from '@/types/schema';
+import { incompleteCustomExercises, type IncompleteCandidate } from '@/lib/exercises/incompleteExercises';
+import {
+  groundedConfidence,
+  pickReferenceExercises,
+  renderReferenceSection,
+  tidyMuscleLists,
+  type ReferenceExercise,
+} from '@/lib/exercises/aiGrounding';
 import { getLocalDateString } from '@/lib/utils';
 
 // ============================================
@@ -149,8 +158,22 @@ export async function completeExerciseWithAI(
       }
     }
 
-    // Build the prompt
-    const prompt = renderPrompt(input);
+    // Build the prompt, grounded in how the library tags this exercise's
+    // closest relatives (stock rows only: users' own tags aren't verified).
+    let references: ReturnType<typeof pickReferenceExercises> = [];
+    try {
+      const { data: libraryRows } = await (supabase.from('exercises') as any)
+        .select('name, primary_muscle, secondary_muscles, equipment')
+        .not('is_custom', 'is', true)
+        .is('deleted_at', null);
+      references = pickReferenceExercises(input, (libraryRows ?? []) as ReferenceExercise[]);
+    } catch (refError) {
+      console.error('[Exercise AI] Reference lookup failed:', refError);
+    }
+    const prompt = renderPrompt(input).replace(
+      'Respond with ONLY the JSON object',
+      `${renderReferenceSection(references)}Respond with ONLY the JSON object`
+    );
 
     // Initialize Anthropic client
     const anthropic = new Anthropic({
@@ -189,7 +212,18 @@ export async function completeExerciseWithAI(
     }
 
     // Parse and validate the response
-    const completedData = parseAIResponse(aiResponse, input);
+    const parsed = tidyMuscleLists(parseAIResponse(aiResponse, input));
+    const completedData = {
+      ...parsed,
+      aiConfidence: groundedConfidence(
+        parsed.aiConfidence,
+        references,
+        // A guessed primary is not the user's choice, so disagreeing with it
+        // is the point, not a warning sign.
+        input.primaryMuscleIsGuess ? null : input.primaryMuscle,
+        parsed.primaryMuscleDetailed
+      ),
+    };
 
     // Merge with base exercise data for variations
     const finalData: CompletedExerciseData = {
@@ -274,35 +308,7 @@ export async function getIncompleteExercises(): Promise<
 
     if (!exercises) return [];
 
-    return (exercises as any[])
-      .map((exercise: any) => {
-        const missingFields: string[] = [];
-
-        if (!exercise.stabilizers || exercise.stabilizers.length === 0) {
-          missingFields.push('Stabilizer muscles');
-        }
-        if (!exercise.spinal_loading) {
-          missingFields.push('Spinal loading');
-        }
-        if (!exercise.hypertrophy_tier) {
-          missingFields.push('Hypertrophy score');
-        }
-        if (!exercise.position_stress) {
-          missingFields.push('Position stress');
-        }
-        if (!exercise.contraindications) {
-          missingFields.push('Contraindications');
-        }
-
-        if (missingFields.length === 0) return null;
-
-        return {
-          id: exercise.id as string,
-          name: exercise.name as string,
-          missingFields,
-        };
-      })
-      .filter((e: any): e is { id: string; name: string; missingFields: string[] } => e !== null);
+    return incompleteCustomExercises(exercises as IncompleteCandidate[]);
   } catch (error) {
     console.error('[getIncompleteExercises] Failed to fetch incomplete exercises:', error);
     return [];
@@ -356,7 +362,11 @@ export async function completeSingleExercise(
     const hasSpinalLoading = exercise.spinalLoading;
     const hasContraindications = exercise.contraindications && exercise.contraindications.length > 0;
 
-    if (hasFormCues && hasHypertrophyScore && hasStabilizers && hasSpinalLoading && hasContraindications) {
+    // Import-created customs carry only a keyword-guessed primary and no
+    // secondaries; until the AI has reviewed their muscles they skew volume.
+    const musclesUnreviewed = !exercise.secondaryMuscles?.length;
+
+    if (!musclesUnreviewed && hasFormCues && hasHypertrophyScore && hasStabilizers && hasSpinalLoading && hasContraindications) {
       return {
         success: true,
         updated: false,
@@ -368,6 +378,7 @@ export async function completeSingleExercise(
     const input: BasicExerciseInput = {
       name: exercise.name,
       primaryMuscle: exercise.primaryMuscle,
+      primaryMuscleIsGuess: musclesUnreviewed,
       equipment: exercise.equipment || 'barbell',
       description: exercise.notes,
       // Include existing fields if available
@@ -445,6 +456,14 @@ export async function completeSingleExercise(
 
     if (!exercise.secondaryMuscles?.length && completed.secondaryMuscles?.length) {
       updateData.secondary_muscles = completed.secondaryMuscles;
+    }
+
+    // The guessed primary is replaced by the AI's, stored the way stock
+    // exercises store it (the volume muscle: abs_rectus → abs, triceps_lateral
+    // → triceps_lat_med). Not when the AI itself is unsure.
+    if (musclesUnreviewed && completed.aiSource === 'ai' && completed.aiConfidence !== 'low') {
+      const primary = resolveMuscleToStandard(completed.primaryMuscleDetailed)[0];
+      if (primary) updateData.primary_muscle = primary;
     }
 
     if (!exercise.pattern && completed.pattern) {

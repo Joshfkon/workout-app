@@ -23,7 +23,12 @@ import {
   MUSCLE_GROUP_OPTIONS,
 } from '@/lib/exercises/types';
 import { validateCompletedExercise } from '@/lib/exercises/exercise-ai-completion';
-import type { MuscleGroup } from '@/types/schema';
+import { DETAILED_MUSCLE_DISPLAY_NAMES, isDetailedMuscle, type MuscleGroup } from '@/types/schema';
+import { muscleDisplayName } from '@/lib/utils';
+
+/** "triceps_lateral" → "Triceps Lateral Head"; never the raw snake_case key. */
+const muscleLabel = (m: string): string =>
+  isDetailedMuscle(m) ? DETAILED_MUSCLE_DISPLAY_NAMES[m] : muscleDisplayName(m);
 import { ConfidenceIndicator } from './ConfidenceIndicator';
 import { MuscleSelector } from './MuscleSelector';
 import { FormCuesEditor } from './FormCuesEditor';
@@ -80,7 +85,9 @@ export function CustomExerciseReviewForm({
   // Plain-language summary of what the AI set up, so the user can confirm at a
   // glance without opening the technical sections.
   const summaryFacts: { label: string; value: string }[] = [
-    { label: 'Primary muscle', value: cap(formData.primaryMuscle) },
+    // The AI's specific muscle (e.g. Triceps Long Head), so a wrong head is
+    // visible at a glance instead of hidden behind the group name.
+    { label: 'Primary muscle', value: muscleLabel(formData.primaryMuscleDetailed || formData.primaryMuscle) },
     { label: 'Type', value: cap(formData.mechanic) },
     {
       label: 'Rep range',
@@ -221,8 +228,8 @@ export function CustomExerciseReviewForm({
             <div className="space-y-4">
               <div>
                 <p className="text-subhead text-ink-2 mb-1">Primary</p>
-                <p className="text-ink capitalize">
-                  {formData.primaryMuscle}
+                <p className="text-ink">
+                  {muscleLabel(formData.primaryMuscleDetailed || formData.primaryMuscle)}
                 </p>
               </div>
 
@@ -251,7 +258,7 @@ export function CustomExerciseReviewForm({
                   <p className="text-ink">
                     {formData.secondaryMuscles.length > 0
                       ? formData.secondaryMuscles
-                          .map((m) => m.charAt(0).toUpperCase() + m.slice(1))
+                          .map(muscleLabel)
                           .join(', ')
                       : 'None'}
                   </p>
@@ -283,7 +290,7 @@ export function CustomExerciseReviewForm({
                   <p className="text-ink">
                     {formData.stabilizers.length > 0
                       ? formData.stabilizers
-                          .map((m) => m.charAt(0).toUpperCase() + m.slice(1))
+                          .map(muscleLabel)
                           .join(', ')
                       : 'None'}
                   </p>
