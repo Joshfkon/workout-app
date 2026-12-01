@@ -293,8 +293,14 @@ export default function TrainPage() {
   }, [activeMeso, mesoCompletedCount]);
 
   // What the preview sheet describes: today's split day on a training day,
-  // otherwise the next scheduled one (both map to the same program slot).
+  // otherwise the next scheduled one. Its title names the program slot (below).
   const previewWorkout = todayWorkout ?? nextWorkoutInfo?.workout ?? null;
+  // The name to show for the next session. "Start workout" builds the program
+  // slot chosen by sessions COMPLETED (lib/training/startMesocycleSession), not
+  // the calendar day, so on a block whose schedule and slot disagree the
+  // calendar name ("Lower A") headed an upper-body workout. Name the slot.
+  const sessionDayName = (calendarName: string) =>
+    nextProgramSession?.exercises.length ? nextProgramSession.dayName : calendarName;
 
   // Rest-day recovery note: of the next workout's target muscles, which will
   // be recovered by the time that session comes around?
@@ -543,7 +549,7 @@ export default function TrainPage() {
         {activeMeso && todayWorkout ? (
           <>
             <h2 className="text-title text-ink mt-1.5">
-              {todayWorkout.dayName}
+              {sessionDayName(todayWorkout.dayName)}
             </h2>
             <p className="text-subhead text-ink-2 mt-1">{trainingDayMeta}</p>
             <div className="flex gap-2 mt-4">
@@ -574,7 +580,7 @@ export default function TrainPage() {
         ) : activeMeso ? (
           <>
             <h2 className="text-title text-ink mt-1.5">
-              {nextWorkoutInfo ? `Next: ${nextWorkoutInfo.workout.dayName}` : 'Rest day'}
+              {nextWorkoutInfo ? `Next: ${sessionDayName(nextWorkoutInfo.workout.dayName)}` : 'Rest day'}
             </h2>
             <p className="text-subhead text-ink-2 mt-1">
               {nextWorkoutInfo
@@ -845,7 +851,7 @@ export default function TrainPage() {
         onClose={() => setShowPreview(false)}
         title={
           previewWorkout
-            ? `${todayWorkout ? 'Today' : 'Next'}: ${previewWorkout.dayName}`
+            ? `${todayWorkout ? 'Today' : 'Next'}: ${sessionDayName(previewWorkout.dayName)}`
             : 'Next workout'
         }
       >

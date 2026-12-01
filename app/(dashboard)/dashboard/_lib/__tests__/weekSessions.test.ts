@@ -28,14 +28,29 @@ describe('computeWeekSessions', () => {
     expect(computeWeekSessions(sessions, startDate, 1, 4)).toEqual({ done: 1, total: 4 });
   });
 
-  it('uses the requested week window, and planned sessions win over days_per_week', () => {
+  it('uses the requested week window; lazily created rows never shrink days_per_week', () => {
     const sessions = [
       { planned_date: '2026-07-06', state: 'completed', completed_at: '2026-07-06T18:00:00Z' },
       { planned_date: '2026-07-08', state: 'planned', completed_at: null },
     ];
 
-    // Only 2 sessions are scheduled in week 2, so the denominator is 2, not 4.
-    expect(computeWeekSessions(sessions, startDate, 2, 4)).toEqual({ done: 1, total: 2 });
+    // Rows are generated as sessions start, so 2 rows in week 2 of a 4-day
+    // block is 1 of 4 done, not "1/2".
+    expect(computeWeekSessions(sessions, startDate, 2, 4)).toEqual({ done: 1, total: 4 });
+  });
+
+  it('a discarded start (one planned row) still reads 0 of days_per_week', () => {
+    const sessions = [{ planned_date: '2026-07-06', state: 'planned', completed_at: null }];
+    expect(computeWeekSessions(sessions, startDate, 2, 5)).toEqual({ done: 0, total: 5 });
+  });
+
+  it('extra scheduled sessions raise the total above days_per_week', () => {
+    const sessions = ['2026-07-06', '2026-07-07', '2026-07-08', '2026-07-09'].map((d) => ({
+      planned_date: d,
+      state: 'planned',
+      completed_at: null,
+    }));
+    expect(computeWeekSessions(sessions, startDate, 2, 3)).toEqual({ done: 0, total: 4 });
   });
 
   it('returns null for an unparsable start date or an empty week', () => {
