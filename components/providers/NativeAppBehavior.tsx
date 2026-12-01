@@ -3,6 +3,7 @@
 import { useEffect } from 'react';
 import { initializeCapacitorListeners } from '@/lib/integrations/capacitor-stub';
 import { showKeyboardAccessoryBar } from '@/lib/integrations/keyboard';
+import { isNativeAppRuntime } from '@/lib/utils/pwa-detection';
 
 /**
  * Component that adds native app-like behavior by preventing
@@ -20,6 +21,22 @@ export function NativeAppBehavior() {
       console.warn('[NativeAppBehavior] deep-link listeners unavailable:', error);
     }
     void showKeyboardAccessoryBar();
+  }, []);
+
+  // Keep html[data-native] set inside the app shell. The pre-paint script in
+  // app/layout.tsx stamps it, but a client re-render of the root can drop an
+  // attribute React didn't render, and then the web-only header (.native-hide)
+  // came back under the status bar. Re-apply after mount and whenever it goes.
+  useEffect(() => {
+    if (!isNativeAppRuntime()) return;
+    const root = document.documentElement;
+    const mark = () => {
+      if (!root.hasAttribute('data-native')) root.setAttribute('data-native', '');
+    };
+    mark();
+    const observer = new MutationObserver(mark);
+    observer.observe(root, { attributes: true, attributeFilter: ['data-native'] });
+    return () => observer.disconnect();
   }, []);
 
   useEffect(() => {
