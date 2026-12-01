@@ -1,4 +1,4 @@
-import { loseItMeal, parseLoseItCSV } from '../importExport';
+import { loseItFoodLogRow, loseItMeal, parseLoseItCSV } from '../importExport';
 
 describe('LoseIt import', () => {
   it('maps the Type column to a meal, anything else to snack', () => {
@@ -21,5 +21,20 @@ describe('LoseIt import', () => {
       ['Eggs', 'breakfast'],
       ['Salmon', 'dinner'],
     ]);
+  });
+});
+
+describe('loseItFoodLogRow', () => {
+  const entry = {
+    date: '12/01/2026', name: 'White Rice, Cooked', type: 'food' as const, meal: 'lunch' as const,
+    quantity: 1.5, units: 'Cup', calories: 310.4, fat: 0.7, protein: 6, carbs: 68,
+  };
+  it('writes only columns food_log has (no serving_unit), with the quantity in serving_size', () => {
+    const row = loseItFoodLogRow(entry, 'u1', '2026-12-01');
+    expect(row).toEqual({
+      user_id: 'u1', food_name: 'White Rice, Cooked', calories: 310, protein: 6, carbs: 68, fat: 0.7,
+      serving_size: '1.5 Cup', servings: 1, meal_type: 'lunch', logged_at: '2026-12-01', source: 'loseit_import',
+    });
+    expect(row).not.toHaveProperty('serving_unit');
   });
 });

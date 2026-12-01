@@ -9,6 +9,7 @@ import {
   parseLoseItCSV,
   exportToStrongCSV,
   exportToLoseItCSV,
+  loseItFoodLogRow,
   type ParsedStrongWorkout,
   type ParsedLoseItEntry,
   type ImportResult,
@@ -540,22 +541,9 @@ export function ImportExportSettings({ variant = 'settings', onDone }: ImportExp
 
             const { error } = await supabase
               .from('food_log')
-              .insert({
-                user_id: user.id,
-                food_name: entry.name,
-                calories: entry.calories,
-                protein: entry.protein,
-                carbs: entry.carbs,
-                fat: entry.fat,
-                serving_size: entry.quantity,
-                serving_unit: entry.units,
-                meal_type: entry.meal ?? 'snack',
-                // logged_at is a DATE: store the file's own calendar day, not
-                // the UTC day of local midnight (which is the day before east
-                // of UTC).
-                logged_at: getLocalDateString(new Date(logDate)),
-                source: 'loseit_import',
-              });
+              // logged_at is a DATE: store the file's own calendar day, not
+              // the UTC day of local midnight (the day before east of UTC).
+              .insert(loseItFoodLogRow(entry, user.id, getLocalDateString(new Date(logDate))));
 
             if (error) {
               skipped++;
@@ -651,8 +639,10 @@ export function ImportExportSettings({ variant = 'settings', onDone }: ImportExp
             protein: l.protein,
             carbs: l.carbs,
             fat: l.fat,
-            quantity: l.serving_size,
-            units: l.serving_unit,
+            // food_log has servings (number) and serving_size (text, e.g.
+            // "1 Cup"); there is no serving_unit column.
+            quantity: l.servings ?? 1,
+            units: l.serving_size || 'serving',
           }));
 
           const csv = exportToLoseItCSV(entries);
