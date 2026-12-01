@@ -7,9 +7,13 @@ import { SubscriptionCard } from '@/components/settings/SubscriptionCard';
 import { ImportExportSettings } from '@/components/settings/ImportExportSettings';
 import { DeleteAccountCard } from '@/components/settings/DeleteAccountCard';
 import { redeemPromoCode } from '@/lib/actions/promoCodes';
+import { useIsNativePlatform } from '@/hooks/useIsNativePlatform';
 import { ONBOARDING_BENCHMARKS_ENTRY } from '@/lib/onboarding/trackingFocus';
 
 export function AccountTabPanel() {
+  // Promo codes are web-only: in the iOS app they'd be a non-IAP unlock
+  // (App Review Guideline 3.1.1). Codes redeemed on the web still apply here.
+  const isNative = useIsNativePlatform();
   // Promo code state
   const [promoCode, setPromoCode] = useState('');
   const [promoLoading, setPromoLoading] = useState(false);
@@ -53,7 +57,7 @@ export function AccountTabPanel() {
         <CardHeader>
           <CardTitle>Maintenance & setup</CardTitle>
           <p className="text-body text-ink-2 mt-1">
-            Onboarding, calibration, and promo codes
+            {isNative ? 'Onboarding and calibration' : 'Onboarding, calibration, and promo codes'}
           </p>
         </CardHeader>
         <CardContent className="space-y-4">
@@ -82,6 +86,7 @@ export function AccountTabPanel() {
           </div>
 
           {/* Promo Code Redemption (standardized, no gradient) */}
+          {!isNative && (
           <div className="p-4 bg-fill/50 rounded-lg border border-sep">
             <p className="text-body font-medium text-ink mb-1">Redeem promo code</p>
             <p className="text-caption text-ink-3 mb-3">Have a promo code? Enter it below to unlock premium features.</p>
@@ -113,6 +118,7 @@ export function AccountTabPanel() {
               </div>
             )}
           </div>
+          )}
         </CardContent>
       </Card>
 

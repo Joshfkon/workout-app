@@ -165,6 +165,25 @@ describe('computeLiftTrends', () => {
     expect(summary.rebuilding).toBe(0);
   });
 
+  it('keeps the old trend when no session has happened since the boundary', () => {
+    // A block started today (e.g. right after importing history): nothing is
+    // mixed yet, so the pre-switch trend stands instead of "Rebuilding".
+    const sessions = [
+      session('q1', '2026-06-01T10:00:00Z', squat, 120, 5),
+      session('q2', '2026-06-08T10:00:00Z', squat, 125, 5),
+      session('q3', '2026-06-15T10:00:00Z', squat, 130, 5),
+      session('q4', '2026-06-22T10:00:00Z', squat, 135, 5),
+    ];
+
+    const summary = computeLiftTrends(sessions, 'bulk', new Date('2026-06-23'), {
+      programStartDate: '2026-06-23',
+    });
+
+    expect(summary.lifts[0].lowConfidence).toBe(false);
+    expect(summary.rebuilding).toBe(0);
+    expect(summary.lifts[0].direction).toBe('rising');
+  });
+
   it('counts lifts without enough sessions as insufficientData', () => {
     const sessions = [
       session('q1', '2026-06-01T10:00:00Z', squat, 140, 5),

@@ -35,10 +35,20 @@ export const TRAINING_STYLE_MAX_PLAN_SHARE = 0.2;
 export function resolveTrainingStyle(input: {
   preference?: TrainingStylePreference | null;
   recentFromPlan: boolean[];
+  /**
+   * Per recent workout (same order), whether it was completed before the
+   * active block started. Those can't say anything about following THIS
+   * block, so inference ignores them. Without it, a lifter who imported
+   * months of Hevy history and then planned a block read as freestyle and
+   * had the block hidden the moment it was made.
+   */
+  recentBeforePlan?: boolean[];
 }): TrainingStyle {
-  const { preference, recentFromPlan } = input;
+  const { preference, recentFromPlan, recentBeforePlan } = input;
   if (preference === 'plan' || preference === 'freestyle') return preference;
-  const recent = recentFromPlan.slice(0, TRAINING_STYLE_WINDOW);
+  const recent = recentFromPlan
+    .filter((_, i) => !recentBeforePlan?.[i])
+    .slice(0, TRAINING_STYLE_WINDOW);
   if (recent.length < TRAINING_STYLE_MIN_WORKOUTS) return 'plan';
   const planShare = recent.filter(Boolean).length / recent.length;
   return planShare <= TRAINING_STYLE_MAX_PLAN_SHARE ? 'freestyle' : 'plan';
@@ -54,21 +64,39 @@ export async function fetchTrainingStyle(
   supabase: SupabaseClient,
   userId: string
 ): Promise<{ style: TrainingStyle; preference: TrainingStylePreference }> {
-  const [{ data: user }, { data: recent }] = await Promise.all([
+  const [{ data: user }, { data: recent }, { data: activePlan }] = await Promise.all([
     supabase.from('users').select('preferences').eq('id', userId).maybeSingle(),
     supabase
       .from('workout_sessions')
-      .select('mesocycle_id')
+      .select('mesocycle_id, completed_at')
       .eq('user_id', userId)
       .eq('state', 'completed')
       .order('completed_at', { ascending: false })
       .limit(TRAINING_STYLE_WINDOW),
+    supabase
+      .from('mesocycles')
+      .select('created_at')
+      .eq('user_id', userId)
+      .or('is_active.eq.true,state.eq.active')
+      .order('created_at', { ascending: false })
+      .limit(1),
   ]);
   const preference = readTrainingStylePreference(user?.preferences);
-  const recentFromPlan = ((recent ?? []) as { mesocycle_id: string | null }[]).map(
-    (s) => s.mesocycle_id !== null
+  const rows = (recent ?? []) as { mesocycle_id: string | null; completed_at: string | null }[];
+  const recentFromPlan = rows.map((s) => s.mesocycle_id !== null);
+  // created_at, not start_date: start_date is a calendar day and a block
+  // made mid-afternoon would otherwise disown that morning's workout.
+  const planCreatedAt = (activePlan as { created_at: string | null }[] | null)?.[0]?.created_at ?? null;
+  const recentBeforePlan = rows.map(
+    (s) =>
+      planCreatedAt !== null &&
+      s.completed_at !== null &&
+      Date.parse(s.completed_at) < Date.parse(planCreatedAt)
   );
-  return { style: resolveTrainingStyle({ preference, recentFromPlan }), preference };
+  return {
+    style: resolveTrainingStyle({ preference, recentFromPlan, recentBeforePlan }),
+    preference,
+  };
 }
 
 export interface TodaysWorkoutSummary {

@@ -45,3 +45,23 @@ describe('readTrainingStylePreference', () => {
     expect(readTrainingStylePreference(null)).toBe('auto');
   });
 });
+
+describe('resolveTrainingStyle with an active block', () => {
+  it('ignores workouts from before the block (imported history + a new block = plan)', () => {
+    expect(
+      resolveTrainingStyle({
+        recentFromPlan: Array(10).fill(false),
+        recentBeforePlan: Array(10).fill(true),
+      })
+    ).toBe('plan');
+  });
+
+  it('still infers freestyle when workouts since the block skip it', () => {
+    expect(
+      resolveTrainingStyle({
+        recentFromPlan: [false, false, false, false, false],
+        recentBeforePlan: [false, false, false, true, true],
+      })
+    ).toBe('freestyle');
+  });
+});

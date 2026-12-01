@@ -31,6 +31,18 @@ jest.mock('@/lib/supabase/client', () => ({
           }),
         };
       }
+      if (table === 'mesocycles') {
+        // No active block: every recent workout counts toward inference.
+        return {
+          select: () => ({
+            eq: () => ({
+              or: () => ({
+                order: () => ({ limit: async () => ({ data: [], error: null }) }),
+              }),
+            }),
+          }),
+        };
+      }
       // workout_sessions: recent completed workouts, none from a plan.
       return {
         select: () => ({
