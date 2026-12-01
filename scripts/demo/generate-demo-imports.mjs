@@ -7,7 +7,7 @@
  *   node scripts/demo/generate-demo-imports.mjs [outDir]
  *
  * Writes, dated relative to today:
- *   hevy-demo.csv    4 weeks of an upper/lower split, 4 days a week, ending
+ *   hevy-demo.csv    4 weeks of an upper/lower split plus a short arms day, 5 days a week, ending
  *                    yesterday, with steady progression. Every exercise uses
  *                    a Hevy name the importer matches to the library, and
  *                    each muscle's weekly sets land inside its MEV–MRV range.
@@ -84,6 +84,15 @@ const DAYS = {
     ['Skullcrusher (Barbell)', 3, [10, 12], 30, 1.25],
     ['Wrist Curl (Barbell)', 2, [12, 15], 30, 1.25],
   ],
+  // Arms and traps get too little from compounds alone to reach MEV
+  // (biceps 10, triceps 8, traps 6), so one short day a week tops them up.
+  Arms: [
+    ['Bicep Curl (Barbell)', 4, [8, 10], 35, 1.25],
+    ['Bicep Curl (Cable)', 3, [10, 12], 25, 1.25],
+    ['Triceps Pushdown', 4, [10, 12], 30, 1.25],
+    ['Skullcrusher (Barbell)', 3, [10, 12], 30, 1.25],
+    ['Shrug (Dumbbell)', 4, [10, 12], 32, 2],
+  ],
   'Lower B': [
     ['Deadlift (Barbell)', 3, [4, 6], 140, 5],
     ['Bulgarian Split Squat (Dumbbell)', 3, [8, 10], 20, 1],
@@ -98,11 +107,11 @@ const DAYS = {
 
 // Mon/Tue/Thu/Fri pattern counted back from yesterday: 16 sessions.
 const SCHEDULE = [];
-const ORDER = ['Upper A', 'Lower A', 'Upper B', 'Lower B'];
-const OFFSETS = [1, 2, 4, 5]; // days before a week's "end", newest week first
+const ORDER = ['Upper A', 'Lower A', 'Arms', 'Upper B', 'Lower B'];
+const OFFSETS = [1, 2, 3, 4, 5]; // days before a week's "end", newest week first
 for (let week = 0; week < 4; week++) {
-  for (let i = 0; i < 4; i++) {
-    SCHEDULE.push({ day: ORDER[3 - i], ago: week * 7 + OFFSETS[i], weekIndex: 3 - week });
+  for (let i = 0; i < ORDER.length; i++) {
+    SCHEDULE.push({ day: ORDER[ORDER.length - 1 - i], ago: week * 7 + OFFSETS[i], weekIndex: 3 - week });
   }
 }
 SCHEDULE.sort((a, b) => b.ago - a.ago);
