@@ -169,11 +169,11 @@ For chest exercises:
 - Decline = chest_lower primary
 - Flyes/crossovers often hit chest_mid as secondary
 
-For triceps:
-- Overhead movements emphasize triceps_long
-- Pushdowns emphasize triceps_lateral
-- Close-grip pressing hits all three, triceps_medial often works hardest
-- Most tricep exercises hit triceps_medial to some degree
+For triceps (the app's attribution rule — follow it):
+- Shoulder flexed (overhead extensions, lying extensions/skull crushers) = triceps_long primary, triceps_lateral secondary
+- Shoulder neutral (pushdowns) = triceps_lateral primary, triceps_long secondary
+- Shoulder extended (kickbacks) = triceps_lateral primary only
+- Pressing (close-grip bench, JM press, dips, push-ups) = triceps_lateral primary; the long head gets little — do not make it primary
 
 For biceps:
 - Incline curls emphasize biceps_long (stretched position)
@@ -216,7 +216,12 @@ function renderPrompt(input: BasicExerciseInput): string {
   let prompt = EXERCISE_COMPLETION_PROMPT;
 
   prompt = prompt.replace('{{name}}', input.name);
-  prompt = prompt.replace('{{primaryMuscle}}', input.primaryMuscle);
+  prompt = prompt.replace(
+    '{{primaryMuscle}}',
+    input.primaryMuscleIsGuess
+      ? `${input.primaryMuscle} (only a rough guess from the name, not confirmed — work out the real primary muscle yourself)`
+      : input.primaryMuscle
+  );
   prompt = prompt.replace('{{equipment}}', input.equipment);
 
   if (input.description) {
