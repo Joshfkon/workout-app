@@ -93,9 +93,10 @@ export async function updateExerciseRow(
   }
 
   // Zero rows: not one of the user's custom rows. Try the audited shared
-  // write path (stock rows + other users' custom rows). The RPC itself
-  // re-validates everything — whitelisted columns, not-soft-deleted — and
-  // raises a descriptive error otherwise.
+  // write path, which covers stock rows only: custom rows are private to
+  // their creator (20261202000001). The RPC itself re-validates everything —
+  // whitelisted columns, not-soft-deleted, ownership — and raises a
+  // descriptive error otherwise.
   if (!supabase.rpc) {
     return {
       ok: false,
