@@ -23,6 +23,8 @@ import {
   type ParsedHevyWorkout,
   type ExerciseResolution,
   type LibraryExercise,
+  type LibraryRow,
+  libraryForMatching,
 } from '@/services/hevyImport';
 import { runHevyImport } from '@/lib/import/runHevyImport';
 import { ImportedVolumeSummary } from '@/components/import/ImportedVolumeSummary';
@@ -97,11 +99,12 @@ export function ImportExportSettings({ variant = 'settings', onDone }: ImportExp
         const supabase = createUntypedClient();
         const { data: library } = await supabase
           .from('exercises')
-          .select('id, name, primary_muscle, secondary_muscles')
+          .select('id, name, primary_muscle, secondary_muscles, deleted_at, merged_into')
           .order('name');
-        const lib = (library ?? []) as LibraryExercise[];
-        const resolutions = resolveHevyExercises(hevyExerciseNames(parsed.workouts), lib);
-        setHevyLibrary(lib);
+        // Merged-away duplicates resolve to their survivor; only live rows are offered.
+        const { live, matchable } = libraryForMatching((library ?? []) as LibraryRow[]);
+        const resolutions = resolveHevyExercises(hevyExerciseNames(parsed.workouts), matchable);
+        setHevyLibrary(live);
         setHevyResolutions(resolutions);
         // A best guess starts selected; the review list shows it so a wrong
         // one is one tap to change.
@@ -294,10 +297,11 @@ export function ImportExportSettings({ variant = 'settings', onDone }: ImportExp
         const exerciseCache: Map<string, string> = new Map();
         const { data: allExercises } = await supabase
           .from('exercises')
-          .select('id, name');
+          .select('id, name, deleted_at, merged_into');
 
         if (allExercises) {
-          for (const ex of allExercises as Array<{ id: string; name: string }>) {
+          // Merged-away duplicates map to their survivor (libraryForMatching).
+          for (const ex of libraryForMatching(allExercises as LibraryRow[]).matchable) {
             exerciseCache.set(ex.name.toLowerCase().trim(), ex.id);
           }
         }

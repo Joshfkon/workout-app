@@ -110,14 +110,17 @@ export async function runHevyImport(
       newExercises++;
       continue;
     }
-    // Most likely a name clash with one of the user's own customs.
+    // A name clash: one of the user's own customs, a stock exercise, or a
+    // duplicate merged away (soft-deleted), which must resolve to the row it
+    // was merged into, never to the deleted row itself.
     const { data: found } = await supabase
       .from('exercises')
-      .select('id')
+      .select('id, deleted_at, merged_into')
       .ilike('name', name)
       .limit(1)
       .maybeSingle();
-    if (found) idByName.set(name, found.id);
+    const foundId = found ? (found.deleted_at ? found.merged_into ?? null : found.id) : null;
+    if (foundId) idByName.set(name, foundId);
     else errors.push(`Could not create exercise "${name}"${error ? `: ${error.message}` : ''}`);
   }
 
