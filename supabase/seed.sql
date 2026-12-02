@@ -382,7 +382,8 @@ INSERT INTO exercises (name, primary_muscle, secondary_muscles, mechanic, defaul
 -- Bridge, EZ Bar Curl). Without this clause a plain INSERT hits the UNIQUE(name)
 -- constraint on the first collision and aborts the entire seed. DO NOTHING lets
 -- the already-present (migration) row win and the rest of the seed proceed.
-ON CONFLICT (name) DO NOTHING;
+-- Stock names are unique via a partial index (20261202000001); customs are per owner.
+ON CONFLICT (name) WHERE is_custom IS NOT TRUE DO NOTHING;
 
 
 -- rep_total assignment (ADD 2): explicit model for exercises whose rep

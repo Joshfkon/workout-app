@@ -376,6 +376,7 @@ npm run cap:livereload:android # Run Android with live reload
 2. **Row Level Security (RLS)**: All tables use RLS. User data filtered by `user_id`.
 
 3. **Migration naming**: `YYYYMMDD000XXX_description.sql`
+4. **Exercise names**: stock names are unique only via a partial index, so upserts into `exercises` must use `ON CONFLICT (name) WHERE is_custom IS NOT TRUE`. Custom exercises are private to `created_by` (unique per owner, and may not reuse a stock name).
 
 ## Testing Guidelines
 
