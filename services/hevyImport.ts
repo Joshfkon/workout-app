@@ -494,6 +494,51 @@ export interface LibraryExercise {
   secondary_muscles?: string[] | null;
 }
 
+/** An exercise row as read for import matching, soft-deleted rows included. */
+export interface LibraryRow extends LibraryExercise {
+  deleted_at?: string | null;
+  merged_into?: string | null;
+}
+
+/**
+ * Split raw `exercises` rows into the live library and the names import
+ * matching should also recognise. A soft-deleted row (a duplicate merged
+ * away by merge_exercises) keeps its name, so a file that still uses that
+ * name ("Lat Pulldown (Cable)") must resolve to the row it was merged into.
+ * Matching against the raw rows instead filed imported sets under the
+ * deleted duplicate: present in History, absent from the library, the trend
+ * and the plan's "last time". Chains (a → b → c) are followed; a deleted row
+ * whose survivor isn't live is dropped. Pure.
+ */
+export function libraryForMatching(rows: LibraryRow[]): {
+  /** Live rows only: what review lists and pickers should offer. */
+  live: LibraryExercise[];
+  /** Live rows plus merged-away names pointing at their survivor. */
+  matchable: LibraryExercise[];
+} {
+  const byId = new Map(rows.map((r) => [r.id, r]));
+  const live = rows.filter((r) => !r.deleted_at);
+  const liveIds = new Set(live.map((r) => r.id));
+  const strip = ({ id, name, primary_muscle, secondary_muscles }: LibraryExercise): LibraryExercise => ({
+    id,
+    name,
+    ...(primary_muscle !== undefined ? { primary_muscle } : {}),
+    ...(secondary_muscles !== undefined ? { secondary_muscles } : {}),
+  });
+  const aliases: LibraryExercise[] = [];
+  for (const row of rows) {
+    if (!row.deleted_at || !row.merged_into) continue;
+    let target = byId.get(row.merged_into);
+    for (let hops = 0; target && target.deleted_at && target.merged_into && hops < 10; hops++) {
+      target = byId.get(target.merged_into);
+    }
+    if (!target || !liveIds.has(target.id)) continue;
+    aliases.push({ ...strip(target), name: row.name });
+  }
+  const liveOut = live.map(strip);
+  return { live: liveOut, matchable: [...liveOut, ...aliases] };
+}
+
 export interface ExerciseResolution {
   /** Name as written in the Hevy file. */
   sourceName: string;

@@ -20,6 +20,7 @@ import {
   filterAlreadyImported,
   HevyFormatError,
   KG_PER_LB,
+  libraryForMatching,
   type ParsedHevySet,
 } from '../hevyImport';
 
@@ -411,5 +412,26 @@ describe('re-import dedupe', () => {
 
   it('imports everything into an empty history', () => {
     expect(filterAlreadyImported(workouts, []).fresh).toHaveLength(2);
+  });
+});
+
+describe('libraryForMatching', () => {
+  const rows = [
+    { id: 'live', name: 'Lat Pulldown', primary_muscle: 'lats' },
+    { id: 'dup', name: 'Lat Pulldown (Cable)', deleted_at: '2026-09-01', merged_into: 'mid' },
+    { id: 'mid', name: 'Cable Lat Pulldown', deleted_at: '2026-09-02', merged_into: 'live' },
+    { id: 'orphan', name: 'Gone Row', deleted_at: '2026-09-01', merged_into: null },
+  ];
+
+  it('offers live rows only, but matches merged-away names to their survivor', () => {
+    const { live, matchable } = libraryForMatching(rows);
+    expect(live.map((r) => r.id)).toEqual(['live']);
+    expect(matchable).toContainEqual({ id: 'live', name: 'Lat Pulldown (Cable)', primary_muscle: 'lats' });
+    expect(matchable.some((r) => r.name === 'Gone Row')).toBe(false);
+  });
+
+  it('an import using the merged-away name lands on the live exercise', () => {
+    const [r] = resolveHevyExercises(['Lat Pulldown (Cable)'], libraryForMatching(rows).matchable);
+    expect(r.exerciseId).toBe('live');
   });
 });
