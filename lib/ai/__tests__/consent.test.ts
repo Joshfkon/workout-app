@@ -17,14 +17,6 @@ jest.mock('@anthropic-ai/sdk', () => ({
   },
 }));
 
-const mockOpenAI = jest.fn();
-jest.mock('openai', () => ({
-  __esModule: true,
-  default: function OpenAI(...args: unknown[]) {
-    return mockOpenAI(...args);
-  },
-}));
-
 import { createClient, createUntypedServerClient } from '@/lib/supabase/server';
 import { AI_CONSENT_REQUIRED_MESSAGE, hasAiDataSharingConsent } from '@/lib/ai/consent';
 import { parseMealDescription } from '@/lib/actions/nutrition-ai';
@@ -78,7 +70,7 @@ describe('AI actions without consent', () => {
 
   beforeEach(() => {
     jest.clearAllMocks();
-    process.env = { ...env, ANTHROPIC_API_KEY: 'test-key', XAI_API_KEY: 'test-key' };
+    process.env = { ...env, ANTHROPIC_API_KEY: 'test-key' };
     useConsent(false);
   });
 
@@ -94,13 +86,13 @@ describe('AI actions without consent', () => {
     expect(mockAnthropic).not.toHaveBeenCalled();
   });
 
-  it('plan review refuses before calling xAI', async () => {
+  it('plan review refuses before calling Anthropic', async () => {
     const payload = { plan: [{ exercise: 'Bench Press' }] } as unknown as ReviewPayload;
     await expect(reviewWorkoutPlan(payload)).resolves.toEqual({
       ok: false,
       error: AI_CONSENT_REQUIRED_MESSAGE,
     });
-    expect(mockOpenAI).not.toHaveBeenCalled();
+    expect(mockAnthropic).not.toHaveBeenCalled();
   });
 
   it('meal parsing refuses before calling Anthropic when never asked (NULL)', async () => {

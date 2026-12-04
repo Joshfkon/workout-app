@@ -7,7 +7,7 @@
  * any failure returns { ok: false } so the client keeps the template.
  */
 
-import OpenAI from 'openai';
+import { claudeText, isClaudeConfigured } from '@/lib/ai/claude';
 import { createClient } from '@/lib/supabase/server';
 import { hasAiDataSharingConsent } from '@/lib/ai/consent';
 import { authorizeAiRequest } from '@/lib/ai/access';
@@ -18,7 +18,6 @@ import {
   type CoachPhrasingPayload,
 } from '@/lib/motion/coachPhrasing';
 
-const COACH_MODEL = 'grok-4.6';
 const COACH_TIMEOUT_MS = 2_800;
 const MAX_PAYLOAD_CHARS = 4_000;
 
@@ -37,27 +36,20 @@ export async function phraseCoachFeedback(
     if (!user) return { ok: false };
     if (!(await hasAiDataSharingConsent(user.id))) return { ok: false };
 
-    const apiKey = process.env.XAI_API_KEY;
-    if (!apiKey) return { ok: false };
+    if (!isClaudeConfigured()) return { ok: false };
 
     if (!(await authorizeAiRequest(supabase, user.id, 'motion_coach')).ok) return { ok: false };
 
-    const client = new OpenAI({
-      apiKey,
-      baseURL: 'https://api.x.ai/v1',
-      timeout: COACH_TIMEOUT_MS,
+    const reply = await claudeText({
+      system: COACH_PHRASING_SYSTEM_PROMPT,
+      messages: [{ role: 'user', content: body }],
+      maxTokens: 1500,
+      effort: 'low',
+      timeoutMs: COACH_TIMEOUT_MS,
       maxRetries: 0,
     });
-    const response = await client.chat.completions.create({
-      model: COACH_MODEL,
-      max_tokens: 300,
-      temperature: 0.2,
-      messages: [
-        { role: 'system', content: COACH_PHRASING_SYSTEM_PROMPT },
-        { role: 'user', content: body },
-      ],
-    });
-    const text = validateCoachPhrasing(response.choices[0]?.message?.content ?? '', payload);
+    if (reply.refused) return { ok: false };
+    const text = validateCoachPhrasing(reply.text, payload);
     return text ? { ok: true, text } : { ok: false };
   } catch {
     return { ok: false };

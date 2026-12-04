@@ -94,7 +94,7 @@ export interface WorkoutSetupFlowProps {
   disabled?: boolean;
   /** Rendered under the picker only (not in the editor). */
   pickStepExtras?: React.ReactNode;
-  /** Test seam for the review request (defaults to the Grok server action). */
+  /** Test seam for the review request (defaults to the Claude server action). */
   reviewRequester?: ReviewRequester;
 }
 

@@ -34,11 +34,11 @@ jest.mock('@/lib/subscription', () => ({
 jest.mock('@/lib/data/coachingContext', () => ({ buildCoachingContext: jest.fn(async () => null) }));
 
 const mockCreate = jest.fn();
-const mockOpenAI = jest.fn(() => ({ chat: { completions: { create: mockCreate } } }));
-jest.mock('openai', () => ({
+const mockAnthropic = jest.fn(() => ({ beta: { messages: { create: mockCreate } } }));
+jest.mock('@anthropic-ai/sdk', () => ({
   __esModule: true,
-  default: function OpenAI(...args: unknown[]) {
-    return mockOpenAI(...(args as []));
+  default: function Anthropic(...args: unknown[]) {
+    return mockAnthropic(...(args as []));
   },
 }));
 
@@ -60,11 +60,11 @@ describe('sendCoachingMessage gating', () => {
 
   beforeEach(() => {
     jest.clearAllMocks();
-    process.env = { ...env, XAI_API_KEY: 'key' };
+    process.env = { ...env, ANTHROPIC_API_KEY: 'key' };
     mockGetUser.mockResolvedValue({ data: { user: { id: 'user-1' } } });
     mockGetSubscriptionData.mockResolvedValue(subscription('elite', 'active'));
     mockRpc.mockResolvedValue({ data: true, error: null });
-    mockCreate.mockResolvedValue({ choices: [{ message: { content: 'reply' } }] });
+    mockCreate.mockResolvedValue({ stop_reason: 'end_turn', content: [{ type: 'text', text: 'reply' }] });
     errorSpy = jest.spyOn(console, 'error').mockImplementation(() => {});
   });
   afterEach(() => {
@@ -76,7 +76,7 @@ describe('sendCoachingMessage gating', () => {
     mockGetSubscriptionData.mockResolvedValue(subscription('pro', 'active'));
     await expect(sendCoachingMessage('hi')).rejects.toThrow(/Elite/);
     expect(mockGetSubscriptionData).toHaveBeenCalledWith('user-1');
-    expect(mockOpenAI).not.toHaveBeenCalled();
+    expect(mockAnthropic).not.toHaveBeenCalled();
     expect(mockRpc).not.toHaveBeenCalled();
   });
 
@@ -84,7 +84,7 @@ describe('sendCoachingMessage gating', () => {
     await expect(sendCoachingMessage('   ')).rejects.toThrow(/Type a message/);
     await expect(sendCoachingMessage('x'.repeat(4001))).rejects.toThrow(/under 4000 characters/);
     expect(mockRpc).not.toHaveBeenCalled();
-    expect(mockOpenAI).not.toHaveBeenCalled();
+    expect(mockAnthropic).not.toHaveBeenCalled();
   });
 
   it('refuses when the daily quota is used up', async () => {
@@ -94,7 +94,7 @@ describe('sendCoachingMessage gating', () => {
       p_feature: 'coach_chat',
       p_daily_limit: AI_DAILY_LIMITS.coach_chat.paid,
     });
-    expect(mockOpenAI).not.toHaveBeenCalled();
+    expect(mockAnthropic).not.toHaveBeenCalled();
   });
 
   it('uses the lower trial cap during the free trial', async () => {
@@ -117,11 +117,15 @@ describe('sendCoachingMessage gating', () => {
 
     await sendCoachingMessage('latest', 'c1');
 
-    const sent = mockCreate.mock.calls[0][0].messages;
-    // system prompt + the 20 most recent turns (the new message is the last).
-    expect(sent).toHaveLength(21);
-    expect(sent[0].role).toBe('system');
+    const params = mockCreate.mock.calls[0][0];
+    const sent = params.messages;
+    // The 20 most recent turns (the new message is the last); the system
+    // prompt travels separately.
+    expect(typeof params.system).toBe('string');
+    expect(sent).toHaveLength(20);
     expect(sent[sent.length - 1].content).toContain('latest');
-    expect(sent[1].content).toBe('m41');
+    expect(sent[0].content).toBe('m41');
+    expect(params.model).toBe('claude-opus-5-5');
+    expect(params.temperature).toBeUndefined();
   });
 });

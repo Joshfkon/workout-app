@@ -4,7 +4,7 @@
  * AI Features settings card: turns third-party AI data sharing on or off
  * (users.ai_data_sharing_consent). The AI server actions check the same
  * column (lib/ai/consent.ts), so turning this off stops all data going to
- * xAI and Anthropic.
+ * Anthropic.
  */
 
 import { useEffect, useState } from 'react';

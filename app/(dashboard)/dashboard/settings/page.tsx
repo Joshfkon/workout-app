@@ -641,7 +641,7 @@ export default function SettingsPage() {
       autoSavePreferences({ [key]: value }, () => setter(!value));
     };
 
-  // AI coach notes send workout data to xAI: turning them on is a first AI
+  // AI coach notes send workout data to Anthropic: turning them on is a first AI
   // use, so it asks for consent (and stays off if the user declines).
   const handleShowAiCoachNotesChange = async (value: boolean) => {
     if (value && !(await ensureAiConsent())) return;

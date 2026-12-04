@@ -52,7 +52,7 @@ const features: Array<{
     icon: IconRobot,
     title: 'AI coaching and personalized notes',
     description: 'Get real AI-powered coaching advice before every workout. Our system analyzes your history, body composition, and current training block phase to give context-aware guidance.',
-    howItWorks: 'Using Grok from xAI, we generate personalized coach notes that consider your workout type, week in the training block, recent performance, body composition goals, and training history, like having a knowledgeable coach in your pocket.',
+    howItWorks: 'Using Claude from Anthropic, we generate personalized coach notes that consider your workout type, week in the training block, recent performance, body composition goals, and training history, like having a knowledgeable coach in your pocket.',
     disclaimer: 'AI-generated coaching is informational and educational. It is not a substitute for professional coaching, medical advice, or personalized training supervision.',
   },
   {
@@ -429,7 +429,7 @@ export default function LearnPage() {
           <ContentCard className="space-y-3">
             <h3 className="text-headline text-ink">AI-generated content</h3>
             <p className="text-subhead text-ink-2">
-              Our AI coaching features use Grok from xAI to generate personalized guidance. While informed by training science,
+              Our AI coaching features use Claude from Anthropic to generate personalized guidance. While informed by training science,
               AI outputs are probabilistic and may occasionally contain errors. AI coaching does not replace human coaching,
               supervision, or professional expertise. For detailed information about data handling, see our{' '}
               <Link href="/privacy" className="text-action underline">

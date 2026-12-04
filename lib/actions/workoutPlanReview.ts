@@ -1,8 +1,8 @@
 'use server';
 
 /**
- * AI review of a draft workout plan (xAI Grok, same client setup as the
- * coach). Optional and non-blocking by design: the caller never waits on it
+ * AI review of a draft workout plan (Claude, same client setup as the
+ * coach: lib/ai/claude). Optional and non-blocking by design: the caller never waits on it
  * to start a workout, and any failure — no key, timeout, bad JSON — comes back
  * as `{ ok: false }` for the client to swallow (log, show nothing).
  *
@@ -10,7 +10,7 @@
  * client validates again before display.
  */
 
-import OpenAI from 'openai';
+import { claudeText, isClaudeConfigured } from '@/lib/ai/claude';
 import { createClient } from '@/lib/supabase/server';
 import { AI_CONSENT_REQUIRED_MESSAGE, hasAiDataSharingConsent } from '@/lib/ai/consent';
 import { authorizeAiRequest } from '@/lib/ai/access';
@@ -25,7 +25,6 @@ import {
 
 export type PlanReviewResult = { ok: true; review: PlanReview } | { ok: false; error: string };
 
-const REVIEW_MODEL = 'grok-4.6';
 /** Bounds on what a client may send (a plan is ~6–10 items). */
 const MAX_PLAN_ITEMS = 20;
 const MAX_PAYLOAD_CHARS = 24_000;
@@ -49,8 +48,7 @@ export async function reviewWorkoutPlan(payload: ReviewPayload): Promise<PlanRev
       return { ok: false, error: AI_CONSENT_REQUIRED_MESSAGE };
     }
 
-    const apiKey = process.env.XAI_API_KEY;
-    if (!apiKey) return { ok: false, error: 'review not configured' };
+    if (!isClaudeConfigured()) return { ok: false, error: 'review not configured' };
 
     // Plan, kill switch and daily quota (lib/ai/access).
     const aiAuth = await authorizeAiRequest(supabase, user.id, 'plan_review');
@@ -58,23 +56,17 @@ export async function reviewWorkoutPlan(payload: ReviewPayload): Promise<PlanRev
       return { ok: false, error: aiAuth.message };
     }
 
-    const client = new OpenAI({
-      apiKey,
-      baseURL: 'https://api.x.ai/v1',
-      timeout: REVIEW_TIMEOUT_MS,
+    const reply = await claudeText({
+      system: REVIEW_SYSTEM_PROMPT,
+      messages: [{ role: 'user', content: `${body}\n\n${REVIEW_RESPONSE_SCHEMA_HINT}` }],
+      maxTokens: 4000,
+      effort: 'low',
+      timeoutMs: REVIEW_TIMEOUT_MS,
       maxRetries: 0,
     });
-    const response = await client.chat.completions.create({
-      model: REVIEW_MODEL,
-      max_tokens: 900,
-      temperature: 0.2,
-      messages: [
-        { role: 'system', content: REVIEW_SYSTEM_PROMPT },
-        { role: 'user', content: `${body}\n\n${REVIEW_RESPONSE_SCHEMA_HINT}` },
-      ],
-    });
+    if (reply.refused) return { ok: false, error: 'review declined' };
 
-    const raw = response.choices[0]?.message?.content ?? '';
+    const raw = reply.text;
     const result = validateReviewResponse(raw, payload);
     if (!result.ok) {
       console.error('[Plan review] invalid model response:', result.error, raw.slice(0, 500));
