@@ -3,11 +3,11 @@
 /**
  * AI Coaching Server Actions
  *
- * Handles communication with xAI's Grok API to provide
+ * Handles communication with Claude (lib/ai/claude) to provide
  * personalized training advice based on user's actual data.
  */
 
-import OpenAI from 'openai';
+import { claudeText, isClaudeConfigured } from '@/lib/ai/claude';
 import { createClient } from '@/lib/supabase/server';
 import { buildCoachingContext } from '@/lib/data/coachingContext';
 import { formatCoachingContext } from '@/services/coachingContextService';
@@ -114,9 +114,8 @@ export async function sendCoachingMessage(
     }
 
     // Check for API key
-    const apiKey = process.env.XAI_API_KEY;
-    if (!apiKey) {
-      console.error('[AI Coach] XAI_API_KEY is not set');
+    if (!isClaudeConfigured()) {
+      console.error('[AI Coach] ANTHROPIC_API_KEY is not set');
       throw new ServerError('AI coaching is not configured. Please contact support.', 500);
     }
 
@@ -133,12 +132,6 @@ export async function sendCoachingMessage(
       // Continue without context rather than failing completely
       context = null;
     }
-
-    // Initialize xAI client using OpenAI SDK with xAI base URL
-    const openai = new OpenAI({
-      apiKey: apiKey,
-      baseURL: 'https://api.x.ai/v1',
-    });
 
   // Load or create conversation
   let conversation: any;
@@ -172,14 +165,8 @@ export async function sendCoachingMessage(
   // Format context for AI (if available)
   const contextString = context ? formatCoachingContext(context) : 'No user context available yet.';
 
-  // Build message history for OpenAI Chat Completions API
-  const apiMessages: Array<{ role: 'system' | 'user' | 'assistant'; content: string }> = [];
-
-  // Add system prompt
-  apiMessages.push({
-    role: 'system',
-    content: SYSTEM_PROMPT,
-  });
+  // Message history for Claude (the system prompt goes separately).
+  const apiMessages: Array<{ role: 'user' | 'assistant'; content: string }> = [];
 
   // Add conversation history (without duplicating context for each message).
   // Only the most recent turns go to the model; the stored conversation keeps
@@ -200,26 +187,26 @@ export async function sendCoachingMessage(
   }
 
   // Replace the last user message with one that includes context
-  if (apiMessages.length > 1 && apiMessages[apiMessages.length - 1].role === 'user') {
+  if (apiMessages.length > 0 && apiMessages[apiMessages.length - 1].role === 'user') {
     apiMessages[apiMessages.length - 1].content = `${contextString}\n\n${message}`;
   }
 
-  // Call xAI Grok API via OpenAI SDK
-  let response;
+  let assistantContent: string;
   try {
-    response = await openai.chat.completions.create({
-      model: 'grok-4.6',
-      max_tokens: 2000,
+    const reply = await claudeText({
+      system: SYSTEM_PROMPT,
       messages: apiMessages,
+      maxTokens: 8000,
+      effort: 'medium',
     });
+    assistantContent = reply.refused
+      ? "I can't help with that one. Ask me about your training, recovery or nutrition."
+      : reply.text;
   } catch (apiError: unknown) {
     const message = getErrorMessage(apiError);
-    console.error('[AI Coach] xAI API error:', message);
+    console.error('[AI Coach] Claude API error:', message);
     throw new ServerError(`AI service error: ${message}`, 500);
   }
-
-  // Extract assistant's response
-  const assistantContent = response.choices[0]?.message?.content || '';
 
   // Add assistant message
   const assistantMessage: CoachingMessage = {
@@ -440,15 +427,14 @@ export async function generateWorkoutCoachNotes(
 ): Promise<WorkoutCoachNotesResult> {
   try {
     // Check for API key first
-    const apiKey = process.env.XAI_API_KEY;
-    if (!apiKey) {
+    if (!isClaudeConfigured()) {
       return {
         notes: generateFallbackNotes(input),
         generated: false,
       };
     }
 
-    // No personal data goes to xAI without the user's explicit consent.
+    // No personal data goes to Anthropic without the user's explicit consent.
     const supabase = await createClient();
     const {
       data: { user },
@@ -490,24 +476,13 @@ ${workoutDescription}
 
 Please provide brief, personalized pre-workout coaching notes for this session. Remember: 3-5 sentences max.`;
 
-    // Initialize xAI client using OpenAI SDK with xAI base URL
-    const openai = new OpenAI({
-      apiKey: apiKey,
-      baseURL: 'https://api.x.ai/v1',
+    const reply = await claudeText({
+      system: WORKOUT_COACH_PROMPT,
+      messages: [{ role: 'user', content: prompt }],
+      maxTokens: 3000,
+      effort: 'low',
     });
-
-    // Call API with Grok for fast responses
-    const response = await openai.chat.completions.create({
-      model: 'grok-4.6',
-      max_tokens: 500,
-      messages: [
-        { role: 'system', content: WORKOUT_COACH_PROMPT },
-        { role: 'user', content: prompt },
-      ],
-    });
-
-    // Extract response
-    const notes = response.choices[0]?.message?.content?.trim() || '';
+    const notes = reply.refused ? '' : reply.text;
 
     return {
       notes: notes || generateFallbackNotes(input),

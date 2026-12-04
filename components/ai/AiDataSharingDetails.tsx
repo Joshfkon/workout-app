@@ -15,15 +15,12 @@ export function AiDataSharingDetails() {
       </p>
       <ul className="space-y-2">
         <li>
-          <span className="font-medium text-ink">xAI (Grok)</span>: AI coach chat, workout
-          coach notes and plan reviews. Sends your training history, age, sex, height, weight,
-          body-composition results, goals, any injuries you&apos;ve logged, and the messages you
-          write.
-        </li>
-        <li>
-          <span className="font-medium text-ink">Anthropic (Claude)</span>: meal
-          descriptions, food-label scans, progress-photo body-fat estimates and new exercise
-          details. Sends the text, photos and body stats used by that feature.
+          <span className="font-medium text-ink">Anthropic (Claude)</span>: AI coach chat,
+          workout coach notes and plan reviews send your training history, age, sex, height,
+          weight, body-composition results, goals, any injuries you&apos;ve logged, and the
+          messages you write. Meal descriptions, food-label scans, progress-photo body-fat
+          estimates and new exercise details send the text, photos and body stats used by that
+          feature.
         </li>
       </ul>
       <p className="text-caption text-ink-3">

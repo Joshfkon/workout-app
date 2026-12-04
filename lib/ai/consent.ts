@@ -1,5 +1,5 @@
 /**
- * Server-side gate for third-party AI data sharing (xAI, Anthropic).
+ * Server-side gate for third-party AI data sharing (Anthropic).
  *
  * App Store Review Guideline 5.1.2(i) requires the app to say which data goes
  * to which AI provider and to get explicit permission first. The choice lives
