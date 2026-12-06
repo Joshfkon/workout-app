@@ -304,7 +304,10 @@ export async function getIncompleteExercises(): Promise<
       .from('exercises') as any)
       .select('*')
       .eq('created_by', user.id)
-      .eq('is_custom', true);
+      .eq('is_custom', true)
+      // Merged-away duplicates are soft-deleted: hidden everywhere else, so
+      // they must not ask to be "completed" either.
+      .is('deleted_at', null);
 
     if (!exercises) return [];
 
