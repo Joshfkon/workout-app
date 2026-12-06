@@ -14,6 +14,7 @@
  * weights. It produces display classifications.
  */
 
+import { sessionsSinceProgramStart } from '@/services/shared/programBoundary';
 import type { Experience, ExercisePerformanceSnapshot } from '@/types/schema';
 import { analyzeExerciseTrend, detectPlateau, MIN_TREND_SPAN_DAYS, type PlateauGoal } from './plateauDetector';
 
@@ -260,7 +261,7 @@ export function getExerciseProgression(
   if (programStartDate) {
     const boundary = programStartDate.slice(0, 10);
     const before = sorted.filter((s) => s.sessionDate < boundary).length;
-    const since = sorted.length - before;
+    const since = sessionsSinceProgramStart(sorted, boundary);
     // since === 0: nothing mixed yet, the old trend stands (see liftTrends).
     if (before > 0 && since > 0 && since < MIN_SESSIONS_FOR_INSIGHT) {
       return {

@@ -1218,6 +1218,15 @@ export interface ExercisePerformanceSnapshot {
   
   /** Calculated Estimated 1 Rep Max */
   estimatedE1RM: number;
+
+  /**
+   * Whether this session belonged to the active program (mesocycle). Set
+   * only by callers that know the active program; undefined = unknown. The
+   * program-boundary gates count only these as sessions "since the switch",
+   * so imported or freestyle workouts dated after a block started don't
+   * make every lift read "Rebuilding".
+   */
+  fromProgram?: boolean;
 }
 
 /**

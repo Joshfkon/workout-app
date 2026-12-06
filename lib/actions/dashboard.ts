@@ -485,7 +485,7 @@ export async function fetchLiftTrends(userId: string): Promise<LiftTrendsSummary
     // low-confidence until a few sessions rebuild the history.
     supabase
       .from('mesocycles')
-      .select('start_date')
+      .select('id, start_date')
       .eq('user_id', userId)
       .or('is_active.eq.true,state.eq.active')
       .order('created_at', { ascending: false })
@@ -498,7 +498,7 @@ export async function fetchLiftTrends(userId: string): Promise<LiftTrendsSummary
     (sessions as any) || [],
     (profile?.goal as PlateauGoal | null) ?? undefined,
     nowInstant,
-    { programStartDate: activeMesos?.[0]?.start_date ?? null }
+    { programStartDate: activeMesos?.[0]?.start_date ?? null, programId: activeMesos?.[0]?.id ?? null }
   );
 }
 

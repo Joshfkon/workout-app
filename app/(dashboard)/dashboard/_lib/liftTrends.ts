@@ -16,6 +16,7 @@
  */
 
 import { getLocalDateString } from '@/lib/utils';
+import { sessionsSinceProgramStart } from '@/services/shared/programBoundary';
 import { e1rmValueFromRpe } from '@/services/shared/e1rm';
 import {
   analyzeExerciseTrend,
@@ -261,7 +262,7 @@ export function muscleProgressionInputFromRollup(rollup: LiftRollupInput): {
  * The ONE select every caller must use, so the home tile, the dashboard's
  * client refresh and the Progress tab compute over identical data.
  */
-export const LIFT_TREND_SESSION_SELECT = `id, completed_at, location_id, gym_locations (name),
+export const LIFT_TREND_SESSION_SELECT = `id, completed_at, mesocycle_id, location_id, gym_locations (name),
   exercise_blocks (id, equipment_changed, location_id, gym_locations (name),
     exercises (id, name, primary_muscle, exercise_type, equipment_required, is_bodyweight, progression_scope_override),
     set_logs (weight_kg, reps, rpe, is_warmup))`;
@@ -270,6 +271,8 @@ export const LIFT_TREND_SESSION_SELECT = `id, completed_at, location_id, gym_loc
 export interface LiftTrendSessionRow {
   id: string;
   completed_at: string | null;
+  /** The mesocycle the session was generated from (null = freestyle / imported). */
+  mesocycle_id?: string | null;
   /** Gym the session happened at (null = legacy / not recorded). */
   location_id?: string | null;
   gym_locations?: { name: string | null } | null;
@@ -378,6 +381,13 @@ export interface ComputeLiftTrendsOptions {
    * MIN_SESSIONS_FOR_TREND sessions after it are flagged lowConfidence.
    */
   programStartDate?: string | null;
+  /**
+   * Id of the active program. When given, only sessions generated from it
+   * count as "since the switch" for the gate above; imported or freestyle
+   * workouts dated after the start don't. Omitted: every session on or
+   * after the start date counts (the old rule).
+   */
+  programId?: string | null;
   /** Also return the per-lift series for the muscle rollup (`rollup`). */
   includeRollup?: boolean;
   /**
@@ -499,6 +509,9 @@ export function computeLiftTrends(
         topSetRpe: topRpe ?? 10,
         totalWorkingSets: workingSets.length,
         estimatedE1RM: topE1RM,
+        ...(options.programId
+          ? { fromProgram: !!session.mesocycle_id && session.mesocycle_id === options.programId }
+          : {}),
       });
     }
   }
@@ -621,7 +634,7 @@ export function computeLiftTrends(
     let calibrationReason: LiftTrend['calibrationReason'] = null;
     if (programStart) {
       const before = sorted.filter((s) => s.sessionDate < programStart).length;
-      const since = sorted.length - before;
+      const since = sessionsSinceProgramStart(sorted, programStart);
       // No sessions since the switch means nothing is mixed yet: the trend is the
       // old program's, intact. (Gating that case labelled every lift
       // "Rebuilding" the day a block started, including right after an import.)
