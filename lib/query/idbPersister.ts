@@ -40,7 +40,10 @@ export async function clearPersistedQueryCache(): Promise<void> {
 
 // Bump when the persisted shape changes in a breaking way — mismatched caches
 // are discarded rather than rehydrated.
-export const CACHE_BUSTER = 'v1';
+// v2 (2026-12-06): custom exercises became private to their creator
+// (migration 20261202000001). Caches written before then can hold other
+// accounts' custom exercises in the catalog; v2 drops them on next launch.
+export const CACHE_BUSTER = 'v2';
 
 function hasIndexedDB(): boolean {
   return typeof window !== 'undefined' && typeof indexedDB !== 'undefined';
