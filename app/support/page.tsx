@@ -49,7 +49,9 @@ export default function SupportPage() {
               <div className="p-4 bg-fill/50 rounded-lg">
                 <h3 className="font-medium text-ink mb-2">Where can I manage my subscription?</h3>
                 <p className="text-sm text-ink-2">
-                  Subscriptions are managed on the web at <em>Settings → Subscription</em>. The mobile app does not sell or manage subscriptions.
+                  On iPhone, subscribe in the app under <em>More → Plans &amp; billing</em>. You pay with your Apple Account, and you
+                  can change or cancel the plan in your iPhone&apos;s <em>Settings → [your name] → Subscriptions</em>. On the web,
+                  subscribe and manage billing at <em>Settings → Subscription</em>. Your plan works everywhere you sign in.
                 </p>
               </div>
 
