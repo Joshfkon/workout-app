@@ -47,8 +47,8 @@ export default function PublicPricingPage() {
                     Subscription Management
                   </p>
                   <p className="text-sm text-ink-2">
-                    Subscriptions are purchased and managed on the web. The iOS and Android apps are free to download 
-                    and automatically sync your subscription when you log in.
+                    Subscribe here on the web, or in the iPhone app with your Apple Account. The apps are free to
+                    download, and your plan syncs to every device when you log in.
                   </p>
                 </div>
               </div>
@@ -163,11 +163,11 @@ export default function PublicPricingPage() {
                 />
                 <FaqItem
                   question="Is my payment information secure?"
-                  answer="Yes! We use Stripe for payment processing. Your payment information is encrypted and never stored on our servers."
+                  answer="Yes. Web payments go through Stripe and iPhone purchases go through Apple. Your payment details are never stored on our servers."
                 />
                 <FaqItem
                   question="How do I subscribe on mobile?"
-                  answer="Mobile subscriptions are managed on the web. Visit this page on your desktop or mobile browser to subscribe, then log in to the mobile app to access your features."
+                  answer="On iPhone, open the app and go to More → Plans & billing to subscribe with your Apple Account. You can also subscribe on this page; your plan is active in the app as soon as you log in."
                 />
               </div>
             </CardContent>
