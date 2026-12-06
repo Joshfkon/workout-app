@@ -1327,51 +1327,16 @@ export default function ExercisesPage() {
 
                     {/* Exercise Demo Video/Image */}
                     {(() => {
-                      const demoGifUrl = (exercise as any).demo_gif_url;
                       const youtubeVideoId = (exercise as any).youtube_video_id;
                       
-                      if (!demoGifUrl && !youtubeVideoId) return null;
+                      if (!youtubeVideoId) return null;
                       
-                      const isVideo = demoGifUrl && (demoGifUrl.endsWith('.mp4') || demoGifUrl.endsWith('.webm') || demoGifUrl.endsWith('.mov'));
-                      const isImage = demoGifUrl && !isVideo;
 
                       return (
                         <div>
                           <p className="text-caption font-medium text-ink-2 mb-2">
                             Exercise demo
                           </p>
-                          {isVideo && (
-                            <div className="relative rounded-lg overflow-hidden bg-card aspect-video shadow-card">
-                              <video
-                                src={demoGifUrl}
-                                className="w-full h-full object-contain"
-                                autoPlay
-                                loop
-                                muted
-                                playsInline
-                                controls
-                                onError={(e) => {
-                                  console.error('[ExercisesPage] Failed to load video:', demoGifUrl);
-                                  (e.target as HTMLVideoElement).style.display = 'none';
-                                }}
-                              />
-                            </div>
-                          )}
-                          {isImage && (
-                            <div className="relative rounded-lg overflow-hidden bg-card shadow-card">
-                              {/* eslint-disable-next-line @next/next/no-img-element */}
-                              <img
-                                src={demoGifUrl}
-                                alt={`${exercise.name} demonstration`}
-                                className="w-full h-auto max-h-64 object-contain"
-                                loading="lazy"
-                                onError={(e) => {
-                                  console.error('[ExercisesPage] Failed to load image:', demoGifUrl);
-                                  (e.target as HTMLImageElement).style.display = 'none';
-                                }}
-                              />
-                            </div>
-                          )}
                           {youtubeVideoId && (
                             <div className="relative rounded-lg overflow-hidden bg-card aspect-video mt-2 shadow-card">
                               <iframe

@@ -10,7 +10,6 @@ import { useAiConsentGate } from '@/components/ai/AiConsentGate';
 import { parseYouTubeVideoId } from '@/lib/youtube';
 import { shouldCollapseGuides } from '@/services/exerciseDetailAnalytics';
 import { YouTubeEmbed } from '../YouTubeEmbed';
-import { MuscleWikiVideo } from '../MuscleWikiVideo';
 import { MuscleMap } from '@/components/muscleMap/MuscleMap';
 import { exerciseHighlightData } from '@/lib/muscleMap/adapters';
 import { muscleDisplayName } from '@/lib/utils';
@@ -336,7 +335,6 @@ function exerciseHasMissingFields(exercise: Exercise, hasFormCues: boolean, hasT
 }
 
 export function AboutTab({ exercise, sessionCount }: AboutTabProps) {
-  const demoGifUrl = getExerciseProp(exercise, 'demoGifUrl', 'demo_gif_url');
   const youtubeVideoId = getExerciseProp(exercise, 'youtubeVideoId', 'youtube_video_id');
   const hypertrophyScore = getExerciseProp(exercise, 'hypertrophyScore', 'hypertrophy_score');
   const primaryMuscle = getExerciseProp(exercise, 'primaryMuscle', 'primary_muscle');
@@ -355,24 +353,13 @@ export function AboutTab({ exercise, sessionCount }: AboutTabProps) {
   const commonMistakes: string[] = Array.isArray(mistakesRaw) ? mistakesRaw : [];
 
   const videoId = youtubeVideoId ? parseYouTubeVideoId(youtubeVideoId) : null;
-  const muscleWikiDemo = demoGifUrl ? (
-    <MuscleWikiVideo src={demoGifUrl} name={exercise.name} />
-  ) : null;
 
   return (
     <div className="space-y-5" data-testid="exercise-detail-about">
       {/* Demo video */}
-      {(videoId || muscleWikiDemo) && (
+      {videoId && (
         <div>
-          {videoId ? (
-            <YouTubeEmbed
-              videoId={videoId}
-              title={`${exercise.name} form video`}
-              fallback={muscleWikiDemo}
-            />
-          ) : (
-            muscleWikiDemo
-          )}
+          <YouTubeEmbed videoId={videoId} title={`${exercise.name} form video`} />
         </div>
       )}
 
