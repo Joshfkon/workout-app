@@ -3,7 +3,6 @@ export { ExerciseCard } from './ExerciseCard';
 export { ExerciseDetailsModal } from './ExerciseDetailsModal';
 export { IdleWorkoutPrompt } from './IdleWorkoutPrompt';
 export { YouTubeEmbed } from './YouTubeEmbed';
-export { MuscleWikiVideo } from './MuscleWikiVideo';
 export { SetLoggerRow } from './SetLoggerRow';
 export { SuggestionBanner } from './SuggestionBanner';
 export { BottomSheet } from './BottomSheet';

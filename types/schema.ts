@@ -571,7 +571,7 @@ export interface Exercise {
 
   // === Video Demonstration Fields ===
 
-  /** URL to demonstration GIF/animation (from MuscleWiki, Supabase Storage, etc.) */
+  /** Legacy demo GIF/video URL. No longer rendered: the third-party demos were removed (no license). */
   demoGifUrl?: string;
 
   /** URL to thumbnail image for the demo (optional) */
@@ -579,9 +579,8 @@ export interface Exercise {
 
   /**
    * Curated YouTube video ID for form tutorials (e.g., "dQw4w9WgXcQ").
-   * When set, the exercise detail sheet shows a YouTube facade (with the
-   * MuscleWiki demo as fallback); when null/undefined, the MuscleWiki demo
-   * is shown unchanged.
+   * When set, the exercise detail sheet shows a YouTube facade; when
+   * null/undefined, no demo is shown.
    */
   youtubeVideoId?: string | null;
 
