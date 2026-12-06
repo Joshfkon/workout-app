@@ -1,11 +1,12 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { Card, CardHeader, CardTitle, CardContent, Badge, Button } from '@/components/ui';
 import { useSubscription } from '@/hooks/useSubscription';
 import { useIsNativePlatform } from '@/hooks/useIsNativePlatform';
 import { TIER_FEATURES } from '@/lib/stripe';
+import { isApplePurchasesAvailable } from '@/lib/integrations/applePurchases';
 
 export function SubscriptionCard() {
   const { 
@@ -21,6 +22,10 @@ export function SubscriptionCard() {
     isLoading
   } = useSubscription();
   const isNative = useIsNativePlatform();
+  // App builds with the StoreKit plugin sell plans in the app
+  // (/dashboard/pricing); older builds keep the web-managed note.
+  const [applePurchases, setApplePurchases] = useState(false);
+  useEffect(() => setApplePurchases(isApplePurchasesAvailable()), [isNative]);
 
   const [isOpeningPortal, setIsOpeningPortal] = useState(false);
   
@@ -131,9 +136,16 @@ export function SubscriptionCard() {
           </div>
         )}
         
-        {/* Actions — billing is web-only, so hide all purchase/management
-            actions inside the native app (App Store Guideline 3.1.1). */}
-        {isNative ? (
+        {/* Actions. iOS with the purchases plugin: link to the in-app plan
+            picker (App Store subscriptions). A native build without it shows
+            no purchase or management action (App Store Guideline 3.1.1). */}
+        {isNative && applePurchases ? (
+          <Link href="/dashboard/pricing" className="block">
+            <Button className="w-full" variant="primary">
+              {tier === 'free' && !isTrialing ? 'See plans' : 'Plans & billing'}
+            </Button>
+          </Link>
+        ) : isNative ? (
           <p className="text-caption text-ink-3">
             Your subscription is managed on the web.
           </p>
