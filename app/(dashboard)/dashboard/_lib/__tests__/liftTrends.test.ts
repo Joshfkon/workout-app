@@ -184,6 +184,44 @@ describe('computeLiftTrends', () => {
     expect(summary.lifts[0].direction).toBe('rising');
   });
 
+  it('ignores imported or freestyle workouts after the block start when the block id is known', () => {
+    // Block started 06-20; the four sessions around it were imported (no
+    // mesocycle_id), two of them after the start. None are the block's own.
+    const sessions = [
+      session('q1', '2026-06-06T10:00:00Z', squat, 120, 5),
+      session('q2', '2026-06-13T10:00:00Z', squat, 125, 5),
+      session('q3', '2026-06-21T10:00:00Z', squat, 130, 5),
+      session('q4', '2026-06-22T10:00:00Z', squat, 135, 5),
+    ];
+    const summary = computeLiftTrends(sessions, 'bulk', new Date('2026-06-23'), {
+      programStartDate: '2026-06-20',
+      programId: 'block-1',
+    });
+    expect(summary.lifts[0].lowConfidence).toBe(false);
+    expect(summary.lifts[0].direction).toBe('rising');
+
+    // Without the id the old date-only rule still applies (2 "since" < 3).
+    const dateOnly = computeLiftTrends(sessions, 'bulk', new Date('2026-06-23'), {
+      programStartDate: '2026-06-20',
+    });
+    expect(dateOnly.lifts[0].lowConfidence).toBe(true);
+  });
+
+  it("still rebuilds once the block's own first session lands", () => {
+    const sessions = [
+      session('q1', '2026-06-06T10:00:00Z', squat, 120, 5),
+      session('q2', '2026-06-13T10:00:00Z', squat, 125, 5),
+      session('q3', '2026-06-18T10:00:00Z', squat, 128, 5),
+      { ...session('q4', '2026-06-22T10:00:00Z', squat, 110, 8), mesocycle_id: 'block-1' },
+    ];
+    const summary = computeLiftTrends(sessions, 'bulk', new Date('2026-06-23'), {
+      programStartDate: '2026-06-20',
+      programId: 'block-1',
+    });
+    expect(summary.lifts[0].lowConfidence).toBe(true);
+    expect(summary.lifts[0].calibrationReason).toBe('program_change');
+  });
+
   it('counts lifts without enough sessions as insufficientData', () => {
     const sessions = [
       session('q1', '2026-06-01T10:00:00Z', squat, 140, 5),

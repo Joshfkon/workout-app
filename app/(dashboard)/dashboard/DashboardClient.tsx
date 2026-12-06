@@ -1375,7 +1375,7 @@ export function DashboardClient({ initialData }: DashboardClientProps) {
             (liftSessionsResult.data as any) || [],
             userProfileResult.data?.goal ?? undefined,
             new Date(),
-            { programStartDate: mesocycle?.start_date ?? null }
+            { programStartDate: mesocycle?.start_date ?? null, programId: mesocycle?.id ?? null }
           )
         );
 

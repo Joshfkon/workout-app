@@ -99,7 +99,7 @@ export async function fetchLiftTrendsSummary(
     supabase.from('users').select('goal').eq('id', userId).single(),
     supabase
       .from('mesocycles')
-      .select('start_date')
+      .select('id, start_date')
       .eq('user_id', userId)
       .or('is_active.eq.true,state.eq.active')
       .order('created_at', { ascending: false })
@@ -124,7 +124,12 @@ export async function fetchLiftTrendsSummary(
     at,
     // includeRollup: the Strength tab's "Strength by muscle" card rolls up
     // these same series, so a lift and its muscle can never disagree.
-    { programStartDate: mesoRes.data?.[0]?.start_date ?? null, includeRollup: true, windowDays }
+    {
+      programStartDate: mesoRes.data?.[0]?.start_date ?? null,
+      programId: mesoRes.data?.[0]?.id ?? null,
+      includeRollup: true,
+      windowDays,
+    }
   );
 }
 
