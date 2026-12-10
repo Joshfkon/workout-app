@@ -15,7 +15,7 @@ import { formatSetHistoryLine } from '@/lib/formatSetHistory';
 import { SorenessChipRow, JointPainPicker } from './FeedbackChips';
 import { filterExercises, dedupeExercisesById } from '@/services/exerciseFilter';
 import { convertWeight, formatMuscleName, formatWeightValue, convertWeightForDisplay, inputWeightToKg, roundToPlateIncrement, sumDisplayVolume } from '@/lib/utils';
-import { recommendSessionStart, estimateRepsForWeight, fatigueAdjustedE1RM, predictAmrapReps, recommendSeedForSlot, resolveLastRir, prescribe, seedRepsAtTarget, type SeedRecommendation } from '@/services/setRecommender';
+import { recommendSessionStart, estimateRepsForWeight, fatigueAdjustedE1RM, predictAmrapReps, recommendSeedForSlot, resolveLastRir, isRirLogged, withinSessionAnchor, prescribe, seedRepsAtTarget, type SeedRecommendation } from '@/services/setRecommender';
 import {
   nextSetPrescription,
   sessionBestE1RM as sessionBestE1RMKg,
@@ -2237,8 +2237,10 @@ export const ExerciseCard = memo(function ExerciseCard({
             let refReps = 0;
             // Assume on-target effort when the reference has no RPE
             let refRir = effectiveTargetRir;
+            let refRirLogged = false;
 
             if (lastCompleted) {
+              refRirLogged = isRirLogged(lastCompleted);
               refWeight = lastCompleted.weightKg;
               refReps = lastCompleted.reps;
               // Same persisted-RIR read as the banner (resolveLastRir), so the
@@ -2292,6 +2294,7 @@ export const ExerciseCard = memo(function ExerciseCard({
                       lastRir: refRir,
                       setsCompletedThisExercise: completedSets.length,
                       sessionBestE1RMKg: anchorE1RM,
+                      lastRirLogged: refRirLogged,
                       targetRepRange: block.targetRepRange,
                       targetRir: rowTargetRir,
                     });
@@ -5020,28 +5023,40 @@ export const ExerciseCard = memo(function ExerciseCard({
             let anchorE1RMKgUsed: number;
             let anchorSourcePhrase: string;
             let setsDone = 0;
+            let fatigueSetsUsed = 0;
             const enteredKg = loadKg;
             if (lastCompleted) {
               // Within-session: same capacity anchor as recommendSet —
               // max(session-best e1RM, Epley of the last set at its logged
               // RIR), fatigue-adjusted for sets already done.
               const lastRir = resolveLastRir(lastCompleted, effectiveTargetRir);
+              const lastRirLogged = isRirLogged(lastCompleted);
               setsDone = completedSets.length;
               maxReps = estimateRepsForWeight(enteredKg, {
                 lastWeightKg: lastCompleted.weightKg,
                 lastReps: lastCompleted.reps,
                 lastRir,
+                lastRirLogged,
                 setsCompletedThisExercise: setsDone,
                 sessionBestE1RMKg: sessionBestE1RM,
                 targetRepRange: block.targetRepRange,
                 targetRir: 0,
               });
-              // Mirror estimateRepsForWeight's anchor rule so the reasoning
-              // sheet names the exact e1RM the prediction ran on.
+              // Same anchor rule as estimateRepsForWeight (withinSessionAnchor),
+              // so the reasoning sheet names the exact e1RM the prediction ran on.
               const lastSetE1RM =
                 lastCompleted.weightKg * (1 + (lastCompleted.reps + Math.max(0, lastRir)) / 30);
-              anchorE1RMKgUsed = Math.max(sessionBestE1RM ?? 0, lastSetE1RM);
-              anchorSourcePhrase = 'from your strongest set logged this session';
+              const anchor = withinSessionAnchor({
+                sessionBestE1RMKg: sessionBestE1RM,
+                lastSetE1RMKg: lastSetE1RM,
+                lastRirLogged,
+                setsCompleted: setsDone,
+              });
+              anchorE1RMKgUsed = anchor.e1rmKg;
+              fatigueSetsUsed = anchor.fatigueSets;
+              anchorSourcePhrase = lastRirLogged
+                ? 'from your last set and how many reps you had left'
+                : 'from your strongest set logged this session';
             } else {
               // Session start: the same prescription e1RM ladder the seed's
               // rep answer used (seedRepsForWeight) — last-session resolved
@@ -5064,7 +5079,7 @@ export const ExerciseCard = memo(function ExerciseCard({
                   ? 'from your last session of this exercise'
                   : coldStartSuggestion?.reason ?? 'an estimate from your training profile';
             }
-            return { maxReps, anchorE1RMKgUsed, anchorSourcePhrase, setsDone };
+            return { maxReps, anchorE1RMKgUsed, anchorSourcePhrase, setsDone: fatigueSetsUsed };
           };
 
           // Reps that land on the target reserve at a load, capped at the top

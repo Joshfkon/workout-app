@@ -86,6 +86,13 @@ export interface SetRecommenderInput {
   setsCompletedThisExercise: number;
   /** Freshest/strongest E1RM (kg) seen this exercise — capacity anchor (design §6). */
   sessionBestE1RMKg?: number;
+  /**
+   * True when the last set's reps-in-reserve was actually rated (logged RIR
+   * chip or RPE), not defaulted to the target. A rated set is direct evidence
+   * of capacity right now, fatigue included, so it becomes the anchor instead
+   * of an earlier, fresher top set (see withinSessionAnchor).
+   */
+  lastRirLogged?: boolean;
   /** Target working rep range [min, max]. */
   targetRepRange: [number, number];
   /** Target reps in reserve for working sets. */
@@ -288,6 +295,14 @@ export interface SetRecommendation {
  * every other read site (which use `rpeToRir`) and with the RIR-2 "good" chip,
  * whose stored `rpe` is 7.5.
  */
+/** True when a set's reps-in-reserve was rated (RIR chip or RPE), not defaulted. */
+export function isRirLogged(set: {
+  rpe?: number | null;
+  feedback?: { repsInTank?: number | null } | null;
+}): boolean {
+  return set.feedback?.repsInTank != null || set.rpe != null;
+}
+
 export function resolveLastRir(
   set: { rpe?: number | null; feedback?: { repsInTank?: number | null } | null },
   targetRir: number
@@ -840,6 +855,34 @@ export function fatigueAdjustedE1RM(e1RMKg: number, setsCompleted: number): numb
 }
 
 /**
+ * The capacity anchor for the NEXT set of an exercise within a session, and
+ * how many sets of fatigue still apply on top of it.
+ *
+ * A rated last set (RIR actually logged) is the freshest evidence of what the
+ * lifter can do right now: its e1RM already carries every set of fatigue before
+ * it, so it anchors the next set directly, with one more set's fatigue. Keeping
+ * an earlier, stronger top set as the anchor (the old max(sessionBest, last)
+ * rule) over-predicted badly after a heavy top set: 230 lb × 6 @ 1 RIR then
+ * 180 × 8 @ 2 RIR still predicted ~14 reps at 180 because the 1%/set fatigue
+ * de-rating is far smaller than a real top-set-to-back-off drop.
+ *
+ * Unrated last set (RIR defaulted to target): keep the strongest estimate,
+ * de-rated for every set done, since the defaulted RIR is a guess.
+ */
+export function withinSessionAnchor(input: {
+  sessionBestE1RMKg?: number;
+  lastSetE1RMKg: number;
+  lastRirLogged?: boolean;
+  setsCompleted: number;
+}): { e1rmKg: number; fatigueSets: number } {
+  const n = Math.max(0, Math.floor(input.setsCompleted));
+  if (input.lastRirLogged && input.lastSetE1RMKg > 0) {
+    return { e1rmKg: input.lastSetE1RMKg, fatigueSets: Math.min(n, 1) };
+  }
+  return { e1rmKg: Math.max(input.sessionBestE1RMKg ?? 0, input.lastSetE1RMKg), fatigueSets: n };
+}
+
+/**
  * Predict achievable reps at a given weight from the capacity anchor, de-rated
  * for sets already done. Single prediction core shared by recommendSet's
  * weight-changed branch and estimateRepsForWeight (manual weight edits), so the
@@ -957,8 +1000,15 @@ export function recommendSet(input: SetRecommenderInput): SetRecommendation {
   }
 
   const safeRir = Math.max(0, lastRir);
-  // Capacity anchor: freshest/strongest estimate avoids double-counting fatigue (§6).
-  const e1rm = Math.max(input.sessionBestE1RMKg ?? 0, epleyE1RM(lastWeightKg, lastReps, safeRir));
+  // Capacity anchor: a rated last set, else the freshest/strongest estimate (§6).
+  const anchor = withinSessionAnchor({
+    sessionBestE1RMKg: input.sessionBestE1RMKg,
+    lastSetE1RMKg: epleyE1RM(lastWeightKg, lastReps, safeRir),
+    lastRirLogged: input.lastRirLogged,
+    setsCompleted: n,
+  });
+  const e1rm = anchor.e1rmKg;
+  const fatigueSets = anchor.fatigueSets;
   // Graded through the SHARED reading (services/suggestionEngine/effortGrade),
   // the same one the rest timer and the rep_total policy use — one set, one
   // verdict, everywhere it is described. `safeRir` is already floored at 0,
@@ -1261,7 +1311,7 @@ export function recommendSet(input: SetRecommenderInput): SetRecommendation {
       for (let step = 1; ; step++) {
         const w = out.weightKg - step * stepInc;
         if (!(w > 0) || w < loadFloorKg - 1e-9) break;
-        let reps = predictRepsAtWeight(e1rm, w, targetRir, n, targetRepRange);
+        let reps = predictRepsAtWeight(e1rm, w, targetRir, fatigueSets, targetRepRange);
         while (reps > 1 && !underCapAt(w, reps, resolveRir)) reps -= 1;
         if (reps >= repMin) {
           out.weightKg = w;
@@ -1481,7 +1531,7 @@ export function recommendSet(input: SetRecommenderInput): SetRecommendation {
   } else {
     // Weight changed → no "last reps at this weight" to decrement from. Predict from
     // the fresh capacity anchor, de-rated for sets already done.
-    reps = predictRepsAtWeight(e1rm, weightKg, targetRir, n, targetRepRange);
+    reps = predictRepsAtWeight(e1rm, weightKg, targetRir, fatigueSets, targetRepRange);
   }
 
   return finalizeRec({
@@ -1756,11 +1806,16 @@ export function estimateRepsForWeight(
   // never a stale all-time record the shown numbers weren't derived from.
   const referenceE1RM =
     lastWeightKg > 0 && lastReps > 0 ? epleyE1RM(lastWeightKg, lastReps, Math.max(0, lastRir)) : 0;
-  const e1rm = Math.max(input.sessionBestE1RMKg ?? 0, referenceE1RM);
+  const { e1rmKg: e1rm, fatigueSets } = withinSessionAnchor({
+    sessionBestE1RMKg: input.sessionBestE1RMKg,
+    lastSetE1RMKg: referenceE1RM,
+    lastRirLogged: input.lastRirLogged,
+    setsCompleted: n,
+  });
 
   if (newWeightKg <= 0 || e1rm <= 0) return null;
 
-  return predictRepsAtWeight(e1rm, newWeightKg, targetRir, n, targetRepRange);
+  return predictRepsAtWeight(e1rm, newWeightKg, targetRir, fatigueSets, targetRepRange);
 }
 
 /**

@@ -25,7 +25,7 @@ import {
   type PrescriptionSet,
   type PrescriptionExercise,
 } from '@/services/prescription/sessionPrescription';
-import { recommendSet, resolveLastRir } from '@/services/setRecommender';
+import { recommendSet, resolveLastRir, isRirLogged } from '@/services/setRecommender';
 import {
   recommendRepTotalSessionStart,
   recommendRepTotalNextSet,
@@ -88,6 +88,8 @@ function legacyRecommendNext(args: {
     lastWeightKg: last.weightKg,
     lastReps: last.reps,
     lastRir: resolveLastRir(last, effectiveTargetRir),
+    // Dec 2026: a rated last set anchors the next one (withinSessionAnchor).
+    lastRirLogged: positionOffset === 0 && completedSets.length > 0 && isRirLogged(last),
     setsCompletedThisExercise: completedSets.length + positionOffset,
     sessionBestE1RMKg: legacySessionBestE1RM(
       completedSets,

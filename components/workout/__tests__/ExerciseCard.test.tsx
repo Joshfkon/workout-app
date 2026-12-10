@@ -1735,13 +1735,13 @@ describe('ExerciseCard', () => {
       expect(screen.getByRole('button', { name: /Reps: 8 reps/ })).toBeInTheDocument();
 
       // The old set's manual-reps flag must be gone: a weight edit on the NEW
-      // set recomputes again. Session-best e1RM is still 140 (set 1); with two
-      // sets done the effective e1RM is 140 × 0.98 = 137.2, so at 90 kg:
-      // 30·(137.2/90 − 1) − 2 = 13.7 → 14.
+      // set recomputes again. Set 2 was rated (RPE 8 = 2 RIR), so it anchors
+      // the next set (withinSessionAnchor): 100 × (1 + 11/30) = 136.7, one more
+      // set of fatigue → 135.3, so at 90 kg: 30·(135.3/90 − 1) − 2 = 13.1 → 13.
       await editWeight(user, /Weight: 100 kg/, '90');
       flushDebounce();
 
-      expect(screen.getByRole('button', { name: /Reps: 14 reps/ })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: /Reps: 13 reps/ })).toBeInTheDocument();
     });
   });
 

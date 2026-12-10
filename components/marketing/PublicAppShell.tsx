@@ -4,6 +4,7 @@ import { useState } from 'react';
 import Link from 'next/link';
 import { ThemeToggleCompact } from '@/components/settings/ThemeToggle';
 import { useIsNativePlatform } from '@/hooks/useIsNativePlatform';
+import { BrandGlyph } from '@/components/brand/BrandGlyph';
 
 interface PublicAppShellProps {
   children: React.ReactNode;
@@ -22,9 +23,7 @@ export function PublicAppShell({ children, contentClassName }: PublicAppShellPro
       <nav className="sticky top-0 z-50 flex items-center justify-between px-4 py-3 md:px-6 md:py-4 bg-canvas/95 backdrop-blur-sm border-b border-sep/50">
         <Link href="/" className="flex items-center gap-2 hover:opacity-80 transition-opacity">
           <div className="w-8 h-8 rounded-lg bg-action flex items-center justify-center flex-shrink-0">
-            <svg className="w-5 h-5 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 10V3L4 14h7v7l9-11h-7z" />
-            </svg>
+            <BrandGlyph className="w-5 h-5 text-white" />
           </div>
           <span className="text-lg font-bold text-ink tracking-tight">HyperTrack</span>
         </Link>
@@ -137,9 +136,7 @@ export function PublicAppShell({ children, contentClassName }: PublicAppShellPro
           <div className="flex flex-col sm:flex-row items-center justify-between gap-4">
             <div className="flex items-center gap-2">
               <div className="w-6 h-6 rounded-lg bg-action flex items-center justify-center flex-shrink-0">
-                <svg className="w-4 h-4 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 10V3L4 14h7v7l9-11h-7z" />
-                </svg>
+                <BrandGlyph className="w-4 h-4 text-white" />
               </div>
               <span className="text-sm text-ink-2">© 2026 HyperTrack</span>
             </div>

@@ -36,6 +36,7 @@
 import {
   recommendSet,
   resolveLastRir,
+  isRirLogged,
   type SetRecommendation,
   type PrevSessionSet,
 } from '@/services/setRecommender';
@@ -325,6 +326,9 @@ export function nextSetPrescription(input: NextSetPrescriptionInput): SetRecomme
     lastWeightKg: last.weightKg,
     lastReps: last.reps,
     lastRir: resolveLastRir(last, targetRir),
+    // Only a set done THIS session is evidence of today's capacity; a position
+    // offset means `last` is a planned slot, not a logged set.
+    lastRirLogged: positionOffset === 0 && completedSets.length > 0 && isRirLogged(last),
     setsCompletedThisExercise: completedSets.length + positionOffset,
     sessionBestE1RMKg: sessionBestE1RM(completedSets, targetRir, exercise.exerciseType),
     targetRepRange,

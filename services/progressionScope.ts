@@ -33,6 +33,13 @@ export type ProgressionScope = 'global' | 'local';
  * between gyms that the same displayed load is a different real resistance.
  */
 export const LOCAL_EQUIPMENT_IDS: ReadonlySet<string> = new Set([
+  // Generic machine tags (Hevy/Strong imports and custom exercises carry
+  // these instead of a specific machine id): still implement-specific.
+  'machine',
+  'cable',
+  'smith',
+  'plate_loaded',
+  'selectorized',
   // Selectorized / plate-loaded machines
   'leg_press',
   'leg_extension',
@@ -104,6 +111,9 @@ const LOCAL_NAME_PATTERNS: readonly string[] = [
   'plate loaded',
   'plate-loaded',
   'lever ',
+  'iso-lateral',
+  'iso lateral',
+  'hammer strength',
 ];
 
 export interface ProgressionScopeInput {
