@@ -21,6 +21,7 @@ import {
   IconVocabulary,
   IconFlask,
   IconHeartbeat,
+  IconHeart,
   IconSettings,
 } from '@tabler/icons-react';
 
@@ -47,6 +48,7 @@ const moreSections: MoreSection[] = [
     title: 'You',
     links: [
       { name: 'Profile', href: '/dashboard/profile', icon: IconUser, social: true },
+      { name: 'Apple Health', href: '/dashboard/apple-health', icon: IconHeart },
       { name: 'Blood pressure', href: '/dashboard/blood-pressure', icon: IconHeartbeat },
     ],
   },

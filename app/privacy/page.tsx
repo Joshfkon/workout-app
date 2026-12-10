@@ -7,7 +7,7 @@ export const metadata: Metadata = {
 };
 
 // Update this whenever the policy changes.
-const LAST_UPDATED = 'December 4, 2026';
+const LAST_UPDATED = 'December 9, 2026';
 const CONTACT_EMAIL = 'privacy@hypertrack.app';
 
 export default function PrivacyPolicyPage() {
@@ -95,10 +95,11 @@ export default function PrivacyPolicyPage() {
 
             <SubHeading>Payment information</SubHeading>
             <p>
-              Subscriptions are sold on our website and processed by Stripe. We do not collect or
-              store your full payment card details; Stripe processes payments and provides us with
-              limited information such as your subscription status and billing period. Our mobile
-              apps do not sell subscriptions.
+              On the web, subscriptions are processed by Stripe; in the iPhone app, they are
+              purchased through Apple with your Apple Account. We do not collect or store your full
+              payment card details. Stripe or Apple processes the payment and provides us with
+              limited information such as your subscription status, billing period and a
+              transaction identifier.
             </p>
 
             <SubHeading>Device &amp; technical data</SubHeading>
