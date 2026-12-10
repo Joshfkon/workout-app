@@ -4,6 +4,7 @@ import { useState } from 'react';
 import Link from 'next/link';
 import { Button, Input, Card } from '@/components/ui';
 import { createClient } from '@/lib/supabase/client';
+import { BrandGlyph } from '@/components/brand/BrandGlyph';
 
 export default function ForgotPasswordPage() {
   const [email, setEmail] = useState('');
@@ -52,9 +53,7 @@ export default function ForgotPasswordPage() {
       <div className="text-center mb-8">
         <Link href="/" className="inline-flex items-center gap-3 group">
           <div className="w-12 h-12 rounded-xl bg-action flex items-center justify-center group-hover:scale-105 transition-transform">
-            <svg className="w-7 h-7 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 10V3L4 14h7v7l9-11h-7z" />
-            </svg>
+            <BrandGlyph className="w-7 h-7 text-white" />
           </div>
           <span className="text-title font-bold text-ink tracking-tight">HyperTrack</span>
         </Link>

@@ -6,6 +6,7 @@ import { isSessionCookieValid } from "@/lib/supabase/sessionCookie";
 import { ThemeToggleCompact } from "@/components/settings/ThemeToggle";
 import { PhoneShowcase } from "@/components/marketing/PhoneShowcase";
 import { NativeAppRedirect } from "./_components/NativeAppRedirect";
+import { BrandGlyph } from '@/components/brand/BrandGlyph';
 
 export default async function Home({
   searchParams,
@@ -46,9 +47,7 @@ export default async function Home({
       <nav className="fixed top-0 left-0 right-0 z-20 flex items-center justify-between px-4 py-3 md:px-6 md:py-4 bg-canvas/80 backdrop-blur-sm border-b border-sep/50">
         <div className="flex items-center gap-2">
           <div className="w-8 h-8 rounded-lg bg-action flex items-center justify-center flex-shrink-0">
-            <svg className="w-5 h-5 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 10V3L4 14h7v7l9-11h-7z" />
-            </svg>
+            <BrandGlyph className="w-5 h-5 text-white" />
           </div>
           <span className="text-lg font-bold text-ink tracking-tight">HyperTrack</span>
         </div>
@@ -218,9 +217,7 @@ export default async function Home({
           <div className="flex flex-col sm:flex-row items-center justify-between gap-4">
             <div className="flex items-center gap-2">
               <div className="w-6 h-6 rounded-lg bg-action flex items-center justify-center flex-shrink-0">
-                <svg className="w-4 h-4 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 10V3L4 14h7v7l9-11h-7z" />
-                </svg>
+                <BrandGlyph className="w-4 h-4 text-white" />
               </div>
               <span className="text-sm text-ink-2">© 2026 HyperTrack</span>
             </div>

@@ -24,6 +24,7 @@ import { useHealthKitForegroundSync } from '@/hooks/useHealthKitSync';
 import { useReminderSync } from '@/hooks/useReminderSync';
 import { isActiveWorkoutRoute } from './isActiveWorkoutRoute';
 import { AiConsentProvider } from '@/components/ai/AiConsentGate';
+import { BrandGlyph } from '@/components/brand/BrandGlyph';
 
 interface DashboardLayoutClientProps {
   children: React.ReactNode;
@@ -131,9 +132,7 @@ export function DashboardLayoutClient({ children }: DashboardLayoutClientProps) 
             className="flex lg:hidden items-center gap-2 hover:opacity-80 transition-opacity"
           >
             <div className="w-8 h-8 rounded-lg bg-action flex items-center justify-center">
-              <svg className="w-4 h-4 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 10V3L4 14h7v7l9-11h-7z" />
-              </svg>
+              <BrandGlyph className="w-4 h-4 text-white" />
             </div>
             <span className="text-body font-bold text-ink hidden sm:block">HyperTrack</span>
           </Link>

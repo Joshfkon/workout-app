@@ -5,6 +5,7 @@ import { useState } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
 import { createUntypedClient } from '@/lib/supabase/client';
 import { completeOnboarding } from '@/lib/onboarding/onboardingProgress';
+import { BrandGlyph } from '@/components/brand/BrandGlyph';
 
 /**
  * Header "Skip for now". Before the goal is saved (the /onboarding steps) it
@@ -60,9 +61,7 @@ export default function OnboardingLayout({
         <div className="max-w-4xl mx-auto h-full flex items-center justify-between">
           <Link href="/" className="flex items-center gap-3 group">
             <div className="w-9 h-9 rounded-lg bg-action flex items-center justify-center group-hover:scale-105 transition-transform">
-              <svg className="w-5 h-5 text-on-action" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 10V3L4 14h7v7l9-11h-7z" />
-              </svg>
+              <BrandGlyph className="w-5 h-5 text-on-action" />
             </div>
             <span className="text-headline font-bold text-ink">HyperTrack</span>
           </Link>
