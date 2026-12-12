@@ -43,6 +43,7 @@ export function AddPhotoModal({
   const [photoDate, setPhotoDate] = useState(getLocalDateString());
   const [weightDisplay, setWeightDisplay] = useState('');
   const [bodyFatPercent, setBodyFatPercent] = useState('');
+  const [view,setView]=useState('');
   const [notes, setNotes] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
@@ -101,6 +102,7 @@ export function AddPhotoModal({
     setWeightDisplay('');
     setBodyFatPercent('');
     setNotes('');
+    setView('');
     setError(null);
     weightTouchedRef.current = false;
     setShowWeightPrefillNotice(false);
@@ -222,7 +224,7 @@ export function AddPhotoModal({
         photo_url: path,
         weight_kg: weightKg,
         body_fat_percent: bf,
-        notes: notes.trim() || null,
+        notes: [view && '['+view+']',notes.trim()].filter(Boolean).join(' ') || null,
       });
       if (insertError) {
         // Don't strand the uploaded object if the row failed.
@@ -359,6 +361,12 @@ export function AddPhotoModal({
             onChange={(e) => setBodyFatPercent(e.target.value)}
           />
         </div>
+        <label className="block text-subhead font-semibold">Photo view
+          <select className="block w-full rounded-xl bg-fill p-3 mt-1" value={view} onChange={e=>setView(e.target.value)}>
+            <option value="">Let AI group it later</option>
+            {['Front','Side','Back','Other'].map(v=><option key={v}>{v}</option>)}
+          </select>
+        </label>
         <Input
           label="Notes"
           placeholder="Lighting, pose, phase… (optional)"

@@ -30,6 +30,7 @@
  */
 
 import type { WeightUnit } from '@/types/schema';
+import { perSetGroupCredits } from './shared/volumeCredit';
 
 export interface ShareSet {
   reps: number;
@@ -40,8 +41,7 @@ export interface ShareSet {
   isAmrap?: boolean;
   /**
    * Dropset child (setType 'dropset' hanging off a parent set). Counts
-   * toward totals but gets no square of its own — the parent's square
-   * already represents the planned set.
+   * toward totals. Only the exercise view folds it into its parent's square.
    */
   isDropset?: boolean;
 }
@@ -50,6 +50,7 @@ export interface ShareExercise {
   name: string;
   /** Raw primaryMuscle string; drives the cryptic-mode emoji. */
   primaryMuscle?: string;
+  secondaryMuscles?: string[];
   /** Planned set count — unperformed planned sets pad the row with ⬜. */
   targetSets: number;
   /** Performed working sets in order. Empty when the exercise was skipped. */
@@ -76,6 +77,9 @@ export interface WorkoutShareTextInput {
   unit: WeightUnit;
   /** Replace exercise names with muscle-group emoji (no-spoiler mode). */
   cryptic?: boolean;
+  /** Muscle rows show actual work only. Indirect credit never adds to the footer. */
+  groupByMuscle?: boolean;
+  includeIndirect?: boolean;
   /** Optional weekly streak for the footer, e.g. 12 → "📅 12-wk streak". */
   streakWeeks?: number;
 }
@@ -192,6 +196,60 @@ function buildExerciseLines(exercises: ShareExercise[], cryptic: boolean): strin
 
 const KG_TO_LB = 2.20462;
 
+/** Keep effort squares in performed order, even across repeated exercise
+ * blocks. Each direct working set gets one square, including drop sets.
+ * Indirect work receives fractional credit without duplicating effort or PRs. */
+function buildMuscleLines(exercises: ShareExercise[], includeIndirect: boolean): string[] {
+  const groups = new Map<string, { sets: ShareSet[]; indirect: number; pr: boolean }>();
+  const row = (name: string) => {
+    const current = groups.get(name) ?? { sets: [], indirect: 0, pr: false };
+    groups.set(name, current);
+    return current;
+  };
+
+  for (const exercise of exercises) {
+    const primary = exercise.primaryMuscle ?? '';
+    // Fine-grained primary tags all roll up to one display group.
+    const group = perSetGroupCredits(primary, [])[0]?.group ?? 'other';
+    const direct = row(group);
+    direct.sets.push(...exercise.sets);
+    direct.pr ||= !!exercise.hasPR;
+    if (includeIndirect) {
+      for (const secondary of perSetGroupCredits(primary, exercise.secondaryMuscles ?? [])) {
+        if (secondary.group !== group) row(secondary.group).indirect += secondary.credit * exercise.sets.length;
+      }
+    }
+  }
+
+  const total = (r: { sets: ShareSet[]; indirect: number }) => r.sets.length + r.indirect;
+  const rows = Array.from(groups.entries()).sort(([, a], [, b]) => total(b) - total(a));
+  const lines = rows.map(([group, r]) => {
+    const count = Math.round(total(r) * 10) / 10;
+    const label = group.charAt(0).toUpperCase() + group.slice(1);
+    const caption = `${label} · ${count} ${count === 1 ? 'set' : 'sets'}${r.pr ? ` ${PR_MARKER}` : ''}`;
+    if (!r.sets.length) return `↳ ${caption}`;
+
+    // Keep complete square/AMRAP pairs together within the chat bubble.
+    const limit = Math.min(24, 40 - shareLineWidth(caption) - 2);
+    let grid = '';
+    for (let i = 0; i < r.sets.length; i++) {
+      const set = r.sets[i];
+      const next = grid + squareForSet(set) + (set.isAmrap ? AMRAP_SUFFIX : '');
+      const reserve = i < r.sets.length - 1 ? 1 : 0;
+      if (shareLineWidth(next) + reserve > limit) {
+        grid += '…';
+        break;
+      }
+      grid = next;
+    }
+    return `${grid}  ${caption}`;
+  });
+  if (rows.some(([, r]) => r.indirect > 0)) {
+    lines.push('Group counts include indirect work', 'Squares show direct sets');
+  }
+  return lines;
+}
+
 /**
  * Minute-granular duration for the compact footer: "58 min" under an hour,
  * "2h 57m" (or "3h" on the hour) at or above it, so a long session never
@@ -254,7 +312,9 @@ export function shareLineWidth(line: string): number {
 export function formatWorkoutShareText(input: WorkoutShareTextInput): string {
   // Skipped exercises never make the share — only performed work is shown.
   const performed = input.exercises.filter((e) => !isSkipped(e));
-  const exerciseLines = buildExerciseLines(performed, input.cryptic ?? false);
+  const exerciseLines = input.groupByMuscle
+    ? buildMuscleLines(performed, input.includeIndirect ?? false)
+    : buildExerciseLines(performed, input.cryptic ?? false);
 
   const lines: string[] = [`${APP_NAME} 💪 ${input.title}`];
   if (input.subtitle) lines.push(input.subtitle);
@@ -263,7 +323,7 @@ export function formatWorkoutShareText(input: WorkoutShareTextInput): string {
     lines.push(...exerciseLines);
   }
   lines.push('');
-  lines.push(buildFooter(input));
+  lines.push(buildFooter({ ...input, exercises: performed }));
   // The legend answers "what's the color?" — shown only when a non-green square
   // exists (🟪 or 🟨), so an all-on-target share stays tight.
   if (exerciseLines.some((line) => line.includes(YELLOW) || line.includes(PURPLE))) {

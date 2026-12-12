@@ -1,4 +1,5 @@
 'use client';
+import { useAuthUser } from '@/hooks/useAuthUser';
 import { HealthSources } from '@/components/learn/HealthSources';
 
 import { useState, useEffect, useRef } from 'react';
@@ -25,6 +26,19 @@ export default function AICoachPage() {
 
   // Check if user has access to AI coaching feature
   const hasAccess = canAccess('ai-coaching');
+
+  // Keep private review data out of URLs. The normal send and consent flow
+  // remains in control, and opening this page never submits the draft.
+  const { user } = useAuthUser();
+  useEffect(() => {
+    if (!user || !hasAccess || !new URLSearchParams(location.search).has('review')) return;
+    const key = 'review-draft.' + user.id;
+    try {
+      const draft = JSON.parse(sessionStorage.getItem(key) ?? 'null');
+      sessionStorage.removeItem(key);
+      if (draft?.at > Date.now() - 600000 && typeof draft.text === 'string') setInput(value => value || draft.text);
+    } catch { /* Empty draft when storage isn't available. */ }
+  }, [user, hasAccess]);
 
   // Load coaching context on mount
   useEffect(() => {

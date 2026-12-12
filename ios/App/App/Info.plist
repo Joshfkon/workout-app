@@ -71,7 +71,7 @@
 	<key>ITSAppUsesNonExemptEncryption</key>
 	<false/>
 	<key>NSCameraUsageDescription</key>
-	<string>HyperTrack uses the camera to scan food barcodes and nutrition labels, and to take progress photos.</string>
+	<string>HyperTrack uses the camera to scan food barcodes and nutrition labels, take progress photos, and record silent exercise clips for on-device form review.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string>HyperTrack uses your location to suggest which gym you&#8217;re training at, so machine weights stay tracked per gym.</string>
 	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>

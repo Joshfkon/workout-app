@@ -88,6 +88,18 @@ describe('setOutbox', () => {
   });
 
   describe('enqueue / list / edit / remove', () => {
+    it('does not send a withdrawn row after an earlier upload finishes', async () => {
+      await enqueueSetInsert('first', {id:'first'});
+      await enqueueSetInsert('withdrawn', {id:'withdrawn'});
+      const {client,calls}=makeSupabase([{error:null,delayMs:40}]);
+      const syncing=flushSetOutbox(client);
+      await new Promise(resolve=>setTimeout(resolve,5));
+      expect(calls).toHaveLength(1);
+      await removeQueuedSet('withdrawn');
+      await syncing;
+      expect(calls.map(c=>c.row.id)).toEqual(['first']);
+      expect(await listOutbox()).toEqual([]);
+    });
     it('enqueues rows and lists them oldest-first', async () => {
       await enqueueSetInsert('a', { id: 'a', reps: 8 });
       await enqueueSetInsert('b', { id: 'b', reps: 9 });

@@ -509,6 +509,7 @@ export function SessionSummary({
         exercise: {
           name,
           primaryMuscle: exercise?.primaryMuscle,
+          secondaryMuscles: exercise?.secondaryMuscles,
           targetSets: block.targetSets,
           skipped: sets.length === 0,
           // Match by block, not name — the same exercise can appear in

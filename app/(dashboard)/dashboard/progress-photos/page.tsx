@@ -14,6 +14,7 @@ import { useUserPreferences } from '@/hooks/useUserPreferences';
 import { kgToLbs } from '@/lib/utils';
 import { ComparePhotos } from '@/components/progress-photos/ComparePhotos';
 import { PhotoDetailModal } from '@/components/progress-photos/PhotoDetailModal';
+import { TimeMachine } from '@/components/progress-photos/TimeMachine';
 import { TimelapseModal } from '@/components/progress-photos/TimelapseModal';
 import { AddPhotoModal } from '@/components/progress-photos/AddPhotoModal';
 import type { ProgressPhoto } from '@/types/schema';
@@ -223,6 +224,7 @@ export default function ProgressPhotosPage() {
         }
       />
 
+      {userId && photos.length>=2 && <TimeMachine key={userId} user={userId} photos={photos} urls={photoUrls} unit={units}/>}
       {/* Empty state */}
       <HealthSources topics={['body']} />
       {photos.length === 0 && (

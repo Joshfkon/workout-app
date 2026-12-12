@@ -10,6 +10,22 @@
 // TYPES
 // ============================================
 
+/** Fetch a fresh builder per page. A stable primary key breaks ties when
+ * many meals or workouts share a date. Fail closed on truncated clients. */
+export async function readImportPages<T = any>(query: () => any): Promise<T[]> {
+  const rows: T[] = [];
+  const size = 500;
+  for (;;) {
+    const q = query();
+    const paged = typeof q.range === 'function';
+    const { data, error } = await (paged ? q.order('id').range(rows.length, rows.length + size - 1) : q);
+    if (error || !Array.isArray(data)) throw error ?? new Error('Incomplete history');
+    if (!paged && data.length >= 1000) throw new Error('Pagination required for this history');
+    rows.push(...data);
+    if (!paged || data.length < size) return rows;
+  }
+}
+
 export interface StrongWorkoutRow {
   Date: string;
   'Workout Name': string;
@@ -78,6 +94,11 @@ export interface ParsedStrongWorkout {
   }[];
   duration?: number;
   notes?: string;
+}
+
+// Strong CSV already separates seconds from repetitions.
+export function hasStrongWorkingData(workout: ParsedStrongWorkout) {
+  return workout.exercises.some(e=>e.sets.some(({reps})=>reps>0));
 }
 
 export interface ParsedLoseItEntry {
@@ -334,11 +355,13 @@ export interface WorkoutExportData {
       weight: number;
       reps: number;
       rpe?: number;
+      isWarmup?: boolean;
     }[];
   }[];
 }
 
 export interface NutritionExportData {
+  meal?: string;
   date: string;
   name: string;
   calories: number;
@@ -347,6 +370,11 @@ export interface NutritionExportData {
   fat: number;
   quantity?: number;
   units?: string;
+}
+
+function csvTextCell(value: string) {
+  const clean = value.replace(/[\r\n]+/g, ' ');
+  return /[",]/.test(clean) ? '"' + clean.replace(/"/g, '""') + '"' : clean;
 }
 
 export function exportToStrongCSV(workouts: WorkoutExportData[], weightUnit: 'kg' | 'lb' = 'lb'): string {
@@ -360,9 +388,9 @@ export function exportToStrongCSV(workouts: WorkoutExportData[], weightUnit: 'kg
         const weight = weightUnit === 'lb' ? set.weight * 2.20462 : set.weight;
         rows.push([
           workout.date,
-          `"${workout.workoutName}"`,
-          `"${exercise.name}"`,
-          String(idx + 1),
+          csvTextCell(workout.workoutName),
+          csvTextCell(exercise.name),
+          set.isWarmup ? 'W' : String(idx + 1),
           weight.toFixed(1),
           weightUnit === 'lb' ? 'lbs' : 'kgs',
           String(set.reps),
@@ -389,10 +417,10 @@ export function exportToLoseItCSV(entries: NutritionExportData[]): string {
   for (const entry of entries) {
     rows.push([
       entry.date,
-      `"${entry.name}"`,
-      'Food',
+      csvTextCell(entry.name),
+      entry.meal || 'Food',
       String(entry.quantity || 1),
-      entry.units || 'serving',
+      csvTextCell(entry.units || 'serving'),
       String(Math.round(entry.calories)),
       String(entry.fat.toFixed(1)),
       String(entry.protein.toFixed(1)),

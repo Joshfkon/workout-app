@@ -1,3 +1,5 @@
+import { inferView, type View } from '@/services/photoTimeline';
+import { createPoseDetector } from './poseDetector';
 import { alignmentStyles, measureTorso, type Torso } from '@/services/photoAlignment';
 
 async function loadFrame(url: string, signal: AbortSignal) {
@@ -16,16 +18,14 @@ async function loadFrame(url: string, signal: AbortSignal) {
 
 /** Only signed storage reads and same-origin model assets. No image or
  * landmarks are sent to an inference service or written to storage. */
-export async function alignProgressPhotos(urls: string[], signal: AbortSignal, progress: (count: number) => void) {
-  const { FilesetResolver, PoseLandmarker } = await import('@mediapipe/tasks-vision');
-  const files = await FilesetResolver.forVisionTasks('/pose/wasm');
-  if (signal.aborted) return null;
-  const detector = await PoseLandmarker.createFromOptions(files, {
-    baseOptions: { modelAssetPath: '/pose/pose_landmarker_lite.task', delegate: 'CPU' },
-    runningMode: 'IMAGE',
-    numPoses: 2,
-    outputSegmentationMasks: false,
-  });
+export async function alignProgressPhotos(
+  urls: string[],
+  signal: AbortSignal,
+  progress: (count: number) => void,
+  classify?: (index: number, view: View) => void,
+) {
+  const detector = await createPoseDetector(signal);
+  if (!detector) return null;
   const samples: (Torso | null)[] = [];
   const canvas = document.createElement('canvas');
   try {
@@ -45,6 +45,7 @@ export async function alignProgressPhotos(urls: string[], signal: AbortSignal, p
         const result = detector.detect(canvas);
         try {
           sample = measureTorso(result.landmarks, w / h);
+          classify?.(samples.length, inferView(result.landmarks, sample));
         } finally {
           result.close();
         }
@@ -55,7 +56,7 @@ export async function alignProgressPhotos(urls: string[], signal: AbortSignal, p
       samples.push(sample);
       progress(samples.length);
       // Detection is synchronous. Yield between frames for paint and cancel.
-      await new Promise(resolve => setTimeout(resolve, 0));
+      await new Promise((resolve) => setTimeout(resolve, 0));
     }
     return alignmentStyles(samples);
   } finally {

@@ -1,6 +1,7 @@
 'use client';
 
 import { useDocumentTitle } from '@/hooks/useDocumentTitle';
+import { SessionTools } from '@/components/insights/SessionTools';
 
 import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
@@ -4429,7 +4430,7 @@ export default function WorkoutPage() {
     }
   };
 
-  const handleTargetSetsChange = async (blockId: string, newTargetSets: number) => {
+  const handleTargetSetsChange = async (blockId: string, newTargetSets: number): Promise<void | false> => {
     // Clamp to the DB CHECK range (1..10) and never below the sets already
     // logged for the block — a target under the logged count would render the
     // block "complete with missing sets" and corrupt next-session planning.
@@ -4496,6 +4497,7 @@ export default function WorkoutPage() {
         rollback();
         setError(`Failed to update sets: ${updateError.message}`);
         showError('Could not update sets — please try again');
+        return false;
       } else {
         setError(null);
       }
@@ -4508,6 +4510,7 @@ export default function WorkoutPage() {
       } else {
         rollback();
         setError(err instanceof Error ? err.message : 'Failed to update sets');
+        return false;
       }
     }
   };
@@ -5347,7 +5350,7 @@ export default function WorkoutPage() {
   // "Skip today" on an up-next row: persist skipped_at on the block; the block
   // stays on the session (undoable) but is excluded from progress, summary,
   // and progression/feedback derivations.
-  const handleSkipBlock = async (blockId: string) => {
+  const handleSkipBlock = async (blockId: string): Promise<void | false> => {
     setSkippedBlockIds((prev) => {
       const next = new Set(prev);
       next.add(blockId);
@@ -5368,6 +5371,7 @@ export default function WorkoutPage() {
         return next;
       });
       showError('Could not skip the exercise. Please try again.');
+      return false;
     }
   };
 
@@ -7828,6 +7832,9 @@ export default function WorkoutPage() {
         onMinimize={() => router.push('/dashboard/log')}
       />
 
+      {session && !!activeBlocks.length && <SessionTools blocks={blocks} done={completedSets}
+        skipped={skippedBlockIds} user={session.userId} session={session.id} deload={session.isDeload}
+        resize={handleTargetSetsChange} skip={handleSkipBlock} pair={toggleSuperset} />}
       {/* One banner at a time; the rest behind "N more notes". */}
       <WorkoutNoticeStack notices={workoutNotices} />
 

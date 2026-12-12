@@ -33,6 +33,7 @@ export const WORKOUT_DERIVED_QUERY_PREFIXES = [
   'analytics',
   'log',
   'muscle-readiness-history',
+  'training-review',
 ] as const;
 
 /** Mark all workout-derived caches stale; mounted queries refetch immediately. */

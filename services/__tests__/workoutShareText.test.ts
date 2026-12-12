@@ -519,6 +519,55 @@ describe('formatWorkoutShareText', () => {
 // squareForSet — the RIR effort heatmap
 // ============================================================
 
+describe('muscle group shares', () => {
+  it('combines different lifts and heads, preserving effort order and the real PR count', () => {
+    const text = formatWorkoutShareText(createInput({
+      groupByMuscle: true,
+      exercises: [
+        createExercise({ primaryMuscle: 'chest_upper', secondaryMuscles: ['triceps'], hasPR: true }),
+        createExercise({ name: 'Fly', primaryMuscle: 'chest_lower', sets: [createSet({ rpe: 10 })], hasPR: true }),
+        createExercise({ name: 'Skipped', primaryMuscle: 'quads', sets: [] }),
+        createExercise({ name: 'Hold', primaryMuscle: 'abs', isDuration: true, sets: [createSet()] }),
+      ],
+    }));
+    expect(text).toContain('🟩🟩🟩🟪  Chest · 4 sets 🏆\n🟩  Abs · 1 set');
+    expect(text).toContain('5 sets · 4,000 kg · 1h · 🏆 2 PRs');
+    expect(text).not.toMatch(/Bench Press|Fly|Skipped|Hold|Triceps|Quads|⬜/);
+  });
+
+  it('credits overlapping secondary muscles once and keeps the footer independent', () => {
+    const text = formatWorkoutShareText(createInput({
+      groupByMuscle: true, includeIndirect: true,
+      exercises: [
+        createExercise({ primaryMuscle: 'chest_upper', secondaryMuscles: ['chest_lower', 'triceps', 'front_delts'] }),
+        createExercise({ primaryMuscle: 'triceps_long', sets: [createSet()] }),
+      ],
+    }));
+    expect(text).toContain('🟩🟩🟩  Chest · 3 sets');
+    expect(text).toContain('🟩  Triceps · 2.5 sets');
+    expect(text).toContain('↳ Shoulders · 1.5 sets');
+    expect(text).toContain('4 sets · 4,000 kg · 1h');
+  });
+
+  it('keeps untagged and drop sets, and caps long grids without losing totals', () => {
+    const text = formatWorkoutShareText(createInput({
+      groupByMuscle: true,
+      exercises: [
+        createExercise({ primaryMuscle: undefined, sets: [createSet(), createSet({ isDropset: true })] }),
+        ...Array.from({ length: 9 }, () => createExercise({
+          primaryMuscle: 'hamstrings', sets: [createSet({ isAmrap: true }), createSet()],
+        })),
+      ],
+    }));
+    expect(text).toContain('🟩🟩  Other · 2 sets');
+    const row = text.split('\n').find(line => line.includes('Hamstrings'))!;
+    expect(row).toContain('🟩⚡');
+    expect(row).toContain('…  Hamstrings · 18 sets');
+    expect(shareLineWidth(row)).toBeLessThanOrEqual(40);
+    expect(text).not.toContain('more');
+  });
+});
+
 describe('squareForSet', () => {
   it('colors a to-failure set (0 RIR) 🟪', () => {
     expect(squareForSet({ reps: 10, weightKg: 100, rpe: 10 })).toBe('🟪');

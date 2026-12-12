@@ -6,6 +6,8 @@ import { createUntypedClient } from '@/lib/supabase/client';
 import { getLocalDateString } from '@/lib/utils';
 import {
   parseStrongCSV,
+  hasStrongWorkingData,
+  readImportPages,
   parseLoseItCSV,
   exportToStrongCSV,
   exportToLoseItCSV,
@@ -26,6 +28,7 @@ import {
   type LibraryRow,
   libraryForMatching,
 } from '@/services/hevyImport';
+import { undoImport } from '@/lib/import/undoImport';
 import { runHevyImport } from '@/lib/import/runHevyImport';
 import { ImportedVolumeSummary } from '@/components/import/ImportedVolumeSummary';
 import {
@@ -97,10 +100,10 @@ export function ImportExportSettings({ variant = 'settings', onDone }: ImportExp
         setHevyWarnings(parsed.badRowCount > 0 ? { errors: parsed.errors, badRowCount: parsed.badRowCount } : null);
 
         const supabase = createUntypedClient();
-        const { data: library } = await supabase
+        const library = await readImportPages(() => supabase
           .from('exercises')
           .select('id, name, primary_muscle, secondary_muscles, deleted_at, merged_into')
-          .order('name');
+          .order('name'));
         // Merged-away duplicates resolve to their survivor; only live rows are offered.
         const { live, matchable } = libraryForMatching((library ?? []) as LibraryRow[]);
         const resolutions = resolveHevyExercises(hevyExerciseNames(parsed.workouts), matchable);
@@ -146,55 +149,13 @@ export function ImportExportSettings({ variant = 'settings', onDone }: ImportExp
     }
 
     try {
-      if (type === 'workouts') {
-        const { data: sessions } = await supabase
-          .from('workout_sessions')
-          .select('id')
-          .eq('user_id', user.id);
-
-        if (sessions && sessions.length > 0) {
-          const sessionIds = sessions.map((s: { id: string }) => s.id);
-
-          const { data: blocks } = await supabase
-            .from('exercise_blocks')
-            .select('id')
-            .in('workout_session_id', sessionIds);
-
-          if (blocks && blocks.length > 0) {
-            const blockIds = blocks.map((b: { id: string }) => b.id);
-            await supabase
-              .from('set_logs')
-              .delete()
-              .in('exercise_block_id', blockIds);
-          }
-
-          await supabase
-            .from('exercise_blocks')
-            .delete()
-            .in('workout_session_id', sessionIds);
-
-          await supabase
-            .from('workout_sessions')
-            .delete()
-            .eq('user_id', user.id);
-
-          setDeleteResult({ success: true, count: sessions.length });
-        } else {
-          setDeleteResult({ success: true, count: 0 });
-        }
-      } else if (type === 'nutrition') {
-        const { data: logs } = await supabase
-          .from('nutrition_logs')
-          .select('id')
-          .eq('user_id', user.id);
-
-        await supabase
-          .from('nutrition_logs')
-          .delete()
-          .eq('user_id', user.id);
-
-        setDeleteResult({ success: true, count: logs?.length || 0 });
-      }
+      // Child workout rows cascade. A single owner-scoped delete avoids
+      // partial deletes and the API's result page limit.
+      const table = type === 'workouts' ? 'workout_sessions' : 'food_log';
+      const { error, count, data } = await supabase.from(table)
+        .delete({ count: 'exact' }).eq('user_id', user.id);
+      if (error || (count == null && !data)) throw error ?? new Error('Deletion unconfirmed');
+      setDeleteResult({ success: true, count: count ?? data?.length ?? 0 });
     } catch (error) {
       console.error('Delete error:', error);
       setDeleteResult({ success: false, count: 0 });
@@ -287,6 +248,7 @@ export function ImportExportSettings({ variant = 'settings', onDone }: ImportExp
       return;
     }
 
+    const insertedSessions: string[] = [];
     try {
       if (importSource === 'strong') {
         const workouts = previewData as ParsedStrongWorkout[];
@@ -295,9 +257,9 @@ export function ImportExportSettings({ variant = 'settings', onDone }: ImportExp
         setImportProgress({ current: 0, total: 5, currentItem: 'Step 1/5: Loading existing exercises...' });
 
         const exerciseCache: Map<string, string> = new Map();
-        const { data: allExercises } = await supabase
+        const allExercises = await readImportPages(() => supabase
           .from('exercises')
-          .select('id, name, deleted_at, merged_into');
+          .select('id, name, deleted_at, merged_into'));
 
         if (allExercises) {
           // Merged-away duplicates map to their survivor (libraryForMatching).
@@ -363,7 +325,7 @@ export function ImportExportSettings({ variant = 'settings', onDone }: ImportExp
         const validWorkouts: Array<{ workout: ParsedStrongWorkout; date: string }> = [];
         for (const workout of workouts) {
           const workoutDate = parseDate(workout.date);
-          if (workoutDate) {
+          if (workoutDate && hasStrongWorkingData(workout)) {
             validWorkouts.push({ workout, date: workoutDate });
           }
         }
@@ -375,7 +337,7 @@ export function ImportExportSettings({ variant = 'settings', onDone }: ImportExp
           const batch = validWorkouts.slice(i, i + BATCH_SIZE);
           const sessionsToInsert = batch.map(({ workout, date }) => ({
             user_id: user.id,
-            planned_date: date,
+            planned_date: getLocalDateString(new Date(date)),
             state: 'completed',
             started_at: date,
             completed_at: date,
@@ -383,14 +345,16 @@ export function ImportExportSettings({ variant = 'settings', onDone }: ImportExp
             completion_percent: 100,
           }));
 
-          const { data: sessions } = await supabase
+          const { data: sessions, error } = await supabase
             .from('workout_sessions')
             .insert(sessionsToInsert)
             .select('id');
 
+          if (error || sessions?.length !== batch.length) throw error ?? new Error('Missing workout');
           if (sessions) {
             sessions.forEach((session: { id: string }, idx: number) => {
               const key = `${batch[idx].workout.date}_${batch[idx].workout.workoutName}`;
+              insertedSessions.push(session.id);
               sessionMap.set(key, session.id);
             });
           }
@@ -423,7 +387,7 @@ export function ImportExportSettings({ variant = 'settings', onDone }: ImportExp
             if (validSets.length === 0) continue;
 
             const exerciseId = exerciseCache.get(exercise.name.toLowerCase().trim());
-            if (!exerciseId) continue;
+            if (!exerciseId) throw new Error('Missing exercise');
 
             allBlocks.push({
               workout_session_id: sessionId,
@@ -445,11 +409,12 @@ export function ImportExportSettings({ variant = 'settings', onDone }: ImportExp
           const batch = allBlocks.slice(i, i + BATCH_SIZE);
           const blocksToInsert = batch.map(({ _workout_key, _exercise_name, _valid_sets, ...block }) => block);
 
-          const { data: blocks } = await supabase
+          const { data: blocks, error } = await supabase
             .from('exercise_blocks')
             .insert(blocksToInsert)
             .select('id');
 
+          if (error || blocks?.length !== batch.length) throw error ?? new Error('Missing block');
           if (blocks) {
             blocks.forEach((block: { id: string }, idx: number) => {
               const original = batch[idx];
@@ -498,7 +463,8 @@ export function ImportExportSettings({ variant = 'settings', onDone }: ImportExp
 
         for (let i = 0; i < allSetLogs.length; i += BATCH_SIZE) {
           const batch = allSetLogs.slice(i, i + BATCH_SIZE);
-          await supabase.from('set_logs').insert(batch);
+          const { error } = await supabase.from('set_logs').insert(batch);
+          if (error) throw error;
         }
 
         setImportProgress({ current: 5, total: 5, currentItem: 'Complete!' });
@@ -559,14 +525,16 @@ export function ImportExportSettings({ variant = 'settings', onDone }: ImportExp
           }
         }
 
-        setResult({ success: true, imported, skipped, errors });
+        if (skipped) errors.push(`${skipped} food entries could not be saved.`);
+        setResult({ success: !skipped, imported, skipped, errors });
       }
     } catch {
+      const clean = !insertedSessions.length || await undoImport(supabase, user.id, insertedSessions);
       setResult({
         success: false,
         imported: 0,
         skipped: 0,
-        errors: ['Import failed. Please try again.'],
+        errors: [clean ? 'Import failed. Please try again.' : 'Import incomplete. Check your workout history before retrying.'],
       });
     } finally {
       setIsProcessing(false);
@@ -588,12 +556,13 @@ export function ImportExportSettings({ variant = 'settings', onDone }: ImportExp
       }
 
       if (format === 'strong') {
-        const { data: sessions } = await supabase
+        const sessions = await readImportPages(() => supabase
           .from('workout_sessions')
           .select(`
             id,
             planned_date,
             completed_at,
+            started_at,
             session_notes,
             exercise_blocks (
               id,
@@ -602,6 +571,7 @@ export function ImportExportSettings({ variant = 'settings', onDone }: ImportExp
               ),
               set_logs (
                 weight_kg,
+                is_warmup,
                 reps,
                 rpe
               )
@@ -609,16 +579,17 @@ export function ImportExportSettings({ variant = 'settings', onDone }: ImportExp
           `)
           .eq('user_id', user.id)
           .eq('state', 'completed')
-          .order('completed_at', { ascending: false });
+          .order('completed_at', { ascending: false }));
 
         if (sessions) {
           const workouts = sessions.map((s: any) => ({
-            date: s.completed_at?.split('T')[0] || s.planned_date,
+            date: s.started_at || s.completed_at || s.planned_date,
             workoutName: 'HyperTrack Workout',
             exercises: (s.exercise_blocks || []).map((b: any) => ({
               name: b.exercises?.name || 'Unknown',
               sets: (b.set_logs || []).map((log: any) => ({
                 weight: log.weight_kg,
+                isWarmup: log.is_warmup,
                 reps: log.reps,
                 rpe: log.rpe,
               })),
@@ -629,20 +600,21 @@ export function ImportExportSettings({ variant = 'settings', onDone }: ImportExp
           downloadFile(csv, 'hypertrack-workouts.csv', 'text/csv');
         }
       } else if (format === 'loseit') {
-        const { data: logs } = await supabase
+        const logs = await readImportPages(() => supabase
           .from('food_log')
           .select('*')
           .eq('user_id', user.id)
-          .order('logged_at', { ascending: false });
+          .order('logged_at', { ascending: false }));
 
         if (logs) {
           const entries = logs.map((l: any) => ({
             date: l.logged_at?.split('T')[0] || getLocalDateString(),
             name: l.food_name,
+            meal: l.meal_type,
             calories: l.calories,
-            protein: l.protein,
-            carbs: l.carbs,
-            fat: l.fat,
+            protein: l.protein ?? 0,
+            carbs: l.carbs ?? 0,
+            fat: l.fat ?? 0,
             // food_log has servings (number) and serving_size (text, e.g.
             // "1 Cup"); there is no serving_unit column.
             quantity: l.servings ?? 1,
@@ -1132,6 +1104,10 @@ export function ImportExportSettings({ variant = 'settings', onDone }: ImportExp
 
 // Helper functions
 function parseDate(dateStr: string): string | null {
+  if (/^\d{4}-\d{2}-\d{2}$/.test(dateStr)) {
+    const local = new Date(dateStr + 'T12:00:00');
+    return Number.isFinite(local.getTime()) && getLocalDateString(local) === dateStr ? local.toISOString() : null;
+  }
   const formats = [
     /^(\d{4})-(\d{2})-(\d{2})/,
     /^(\d{2})\/(\d{2})\/(\d{4})/,
