@@ -768,14 +768,18 @@ async function doFlush(supabase: OutboxSupabase, timeoutMs: number): Promise<Flu
     if (current) await d.put(change(current));
   };
 
-  for (const queued of entries) {
+  for (const snapshot of entries) {
+    // An earlier network write can take seconds. Re-read edits and deletions
+    // before starting each send rather than replaying a stale payload.
+    const queued = await d.get(snapshot.id);
+    if (!queued) continue;
     // Parked: refused by the server and waiting for a reason to try again.
     if (queued.parked) continue;
     // Being written directly right now (write-ahead) — that write settles it.
     if (directWritesInFlight.has(queued.id)) continue;
     let entry = queued;
     try {
-      let error = await sendEntry(supabase, entry, entry.row, timeoutMs);
+      let error = await trackDirectWrite(entry.id, sendEntry(supabase, entry, entry.row, timeoutMs));
 
       if (error && isSetNumberCollision(entry, error)) {
         const recovered = await recoverSetNumberCollision(supabase, d, entry, timeoutMs);
@@ -785,7 +789,7 @@ async function doFlush(supabase: OutboxSupabase, timeoutMs: number): Promise<Flu
         }
         if (recovered) {
           entry = recovered;
-          error = await sendEntry(supabase, entry, entry.row, timeoutMs);
+          error = await trackDirectWrite(entry.id, sendEntry(supabase, entry, entry.row, timeoutMs));
         }
       }
 

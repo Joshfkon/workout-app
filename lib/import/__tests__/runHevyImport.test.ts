@@ -16,18 +16,31 @@ function fakeSupabase(seedExercises: Row[] = []) {
     set_logs: [],
   };
   let nextId = 1;
+  const simulate = { failSets: false };
 
   function from(table: string) {
     const filters: Array<(r: Row) => boolean> = [];
     let pendingInsert: Row[] | null = null;
 
+    let removing = false;
+    let range = [0, 999];
     const exec = () => {
+      if (removing) {
+        const count = tables[table].length;
+        tables[table] = tables[table].filter((r) => !filters.every((f) => f(r)));
+        return { data: [], count: count - tables[table].length, error: null };
+      }
+      if (simulate.failSets && table === 'set_logs' && pendingInsert)
+        return { data: [], error: { message: 'write rejected' } };
       if (pendingInsert) {
         const inserted = pendingInsert.map((r) => ({ id: `${table}-${nextId++}`, ...r }));
         tables[table].push(...inserted);
         return { data: inserted, error: null };
       }
-      return { data: tables[table].filter((r) => filters.every((f) => f(r))), error: null };
+      return {
+        data: tables[table].filter((r) => filters.every((f) => f(r))).slice(range[0], range[1] + 1),
+        error: null,
+      };
     };
 
     const q = {
@@ -39,8 +52,22 @@ function fakeSupabase(seedExercises: Row[] = []) {
       eq: (c: string, v: unknown) => (filters.push((r) => r[c] === v), q),
       gte: (c: string, v: string) => (filters.push((r) => String(r[c]) >= v), q),
       lte: (c: string, v: string) => (filters.push((r) => String(r[c]) <= v), q),
-      ilike: (c: string, v: string) => (filters.push((r) => String(r[c]).toLowerCase() === v.toLowerCase()), q),
+      ilike: (c: string, v: string) => (
+        filters.push((r) => String(r[c]).toLowerCase() === v.toLowerCase()), q
+      ),
       order: () => q,
+      range: (a: number, b: number) => {
+        range = [a, b];
+        return q;
+      },
+      delete: () => {
+        removing = true;
+        return q;
+      },
+      in: (key: string, ids: string[]) => {
+        filters.push((r) => ids.includes(String(r[key])));
+        return q;
+      },
       limit: () => q,
       single: async () => {
         const { data } = exec();
@@ -52,7 +79,7 @@ function fakeSupabase(seedExercises: Row[] = []) {
     return q;
   }
 
-  return { client: { from } as unknown as SupabaseClient, tables };
+  return { client: { from } as unknown as SupabaseClient, tables, simulate };
 }
 
 const HEADER =
@@ -66,6 +93,26 @@ const CSV = [
 ].join('\n');
 
 describe('runHevyImport', () => {
+  it('removes newly inserted parents after a failed set batch and allows retry', async () => {
+    const { client, tables, simulate } = fakeSupabase();
+    const workouts = parseHevyCSV(CSV).workouts;
+    const run = () => runHevyImport(client, 'me', workouts, {}, () => {});
+    simulate.failSets = true;
+    expect(await run()).toMatchObject({ success: false, imported: 0 });
+    expect(tables.workout_sessions).toHaveLength(0);
+    simulate.failSets = false;
+    expect(await run()).toMatchObject({ success: true, imported: 2 });
+    expect(tables.set_logs).toHaveLength(4);
+  });
+  it('checks beyond the default row cap before importing', async () => {
+    const { client, tables } = fakeSupabase();
+    const workouts = parseHevyCSV(CSV).workouts;
+    for (let i = 0; i < 1001; i++)
+      tables.workout_sessions.push({ user_id: 'me', started_at: workouts[0].startedAt });
+    tables.workout_sessions.push({ user_id: 'me', started_at: workouts[1].startedAt });
+    const result = await runHevyImport(client, 'me', workouts, {}, () => {});
+    expect(result).toMatchObject({ imported: 0, duplicates: 2 });
+  });
   const library = [{ id: 'bench', name: 'Barbell Bench Press', is_custom: false }];
 
   it('writes completed sessions, blocks and set logs', async () => {
@@ -98,7 +145,13 @@ describe('runHevyImport', () => {
 
     const benchSets = tables.set_logs.filter((s) => s.exercise_block_id === benchBlock.id);
     expect(benchSets).toEqual([
-      expect.objectContaining({ set_number: 1, set_type: 'warmup', is_warmup: true, weight_kg: 40, reps: 10 }),
+      expect.objectContaining({
+        set_number: 1,
+        set_type: 'warmup',
+        is_warmup: true,
+        weight_kg: 40,
+        reps: 10,
+      }),
       expect.objectContaining({ set_number: 2, set_type: 'normal', rpe: 10, weight_kg: 80, reps: 8 }),
     ]);
     expect(tables.set_logs).toHaveLength(4);
