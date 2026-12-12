@@ -72,6 +72,9 @@ export function ArticleHeader({ icon, tag, title, subtitle, backHref = '/dashboa
       )}
       <h1 className="text-large-title text-ink">{title}</h1>
       {subtitle && <p className="text-body text-ink-2">{subtitle}</p>}
+      <Link className="inline-flex items-center gap-1 text-subhead font-medium text-action" href="/dashboard/sources">
+        Health and nutrition sources <IconChevronRight size={16} aria-hidden="true" />
+      </Link>
     </header>
   );
 }

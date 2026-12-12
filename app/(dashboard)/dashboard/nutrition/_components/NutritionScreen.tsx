@@ -1,4 +1,5 @@
 'use client';
+import { HealthSources } from '@/components/learn/HealthSources';
 
 import { mealFromAddParam } from '@/lib/nutrition/addFoodLink';
 import { JUST_ADDED_MS, rowNeedsScroll } from '@/lib/nutrition/addConfirmation';
@@ -2182,6 +2183,7 @@ function NutritionPageContent({ view }: { view: NutritionView }) {
         </div>
       </div>
 
+      <HealthSources topics={['nutrition','body']} />
       {/* ---- Food Log tab ---- */}
       {/* Tabs hide via CSS (not unmount) so graphs/steps keep their state across switches */}
       {!isTrends && (

@@ -1,4 +1,5 @@
 'use client';
+import { HealthSources } from '@/components/learn/HealthSources';
 
 import { ProTag } from '@/components/subscription/ProTag';
 import { useDocumentTitle } from '@/hooks/useDocumentTitle';
@@ -494,6 +495,7 @@ export default function TrainPage() {
       {/* Title, then the tool pills on their own row so none is cut off */}
       <div className="space-y-3">
         <h1 className="text-large-title text-ink">Train</h1>
+        <HealthSources topics={['training','recovery']} />
         <div className="flex items-center gap-1.5 overflow-x-auto">
           {TOOL_PILLS.map((tool) => {
             const ToolIcon = tool.icon;

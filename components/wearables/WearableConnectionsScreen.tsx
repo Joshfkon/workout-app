@@ -58,7 +58,7 @@ const WEARABLE_OPTIONS: WearableOption[] = [
   {
     source: 'apple_healthkit',
     name: 'Apple Health',
-    description: 'Sleep, heart & steps for recovery and calorie estimates',
+    description: 'Optional. Choose which sleep, activity and heart data to share for recovery and calorie estimates.',
     platforms: ['ios'],
   },
   {
@@ -200,7 +200,7 @@ export function WearableConnectionsScreen({ onConnectionsChange }: WearableConne
               // again on every visit — say so instead of failing silently.
               console.error('Failed to save Apple Health connection:', saved.error);
               setConnectError(
-                "Apple Health access was granted, but the connection couldn't be saved. Check your internet connection and try again."
+                "The Apple Health connection couldn't be saved. Check your internet connection and try again."
               );
               break;
             }
@@ -369,7 +369,7 @@ export function WearableConnectionsScreen({ onConnectionsChange }: WearableConne
             {availableOptions.map((option) => (
               <div
                 key={option.source}
-                className="flex items-center justify-between p-4 bg-card rounded-lg shadow-card"
+                className="flex items-center justify-between gap-3 p-4 bg-card rounded-lg shadow-card"
               >
                 <div className="flex items-center gap-4">
                   <IconDeviceWatch className="h-8 w-8 text-ink-3" stroke={1.75} aria-hidden="true" />
@@ -384,7 +384,9 @@ export function WearableConnectionsScreen({ onConnectionsChange }: WearableConne
                   onClick={() => handleConnect(option.source)}
                   disabled={connecting === option.source}
                 >
-                  {connecting === option.source ? 'Connecting...' : 'Connect'}
+                  {option.source === 'apple_healthkit'
+                    ? (connecting === option.source ? 'Opening…' : 'Continue')
+                    : (connecting === option.source ? 'Connecting...' : 'Connect')}
                 </Button>
               </div>
             ))}
@@ -411,11 +413,10 @@ export function WearableConnectionsScreen({ onConnectionsChange }: WearableConne
               </div>
               <div className="flex-1">
                 <h3 className="font-semibold text-ink mb-2">
-                  Apple Health Access Required
+                  Apple Health is optional
                 </h3>
                 <p className="text-subhead text-ink-2 mb-4">
-                  HyperTrack reads your sleep, steps, active energy, and heart-rate data from
-                  Apple Health to improve recovery and calorie estimates.
+                  You can log sleep and steps manually. You can change sharing later in Apple Health.
                 </p>
                 <div className="flex flex-wrap gap-3">
                   <Button

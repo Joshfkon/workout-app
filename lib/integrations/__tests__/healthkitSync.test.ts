@@ -49,8 +49,6 @@ function makeDeps(overrides: Partial<HealthKitSyncDeps> = {}) {
     getContext: async () => ({ connected: true, anchors: {} }),
     needsAuthorization: async () => false,
     requestAuthorization: async () => true,
-    hasAutoRequested: () => false,
-    markAutoRequested: () => {},
     fetchSleep: async (start, end) => {
       calls.sleepWindows.push({ start, end });
       return [
@@ -216,29 +214,11 @@ describe('per-install authorization (connected account, unasked device)', () => 
     expect(requestAuthorization).not.toHaveBeenCalled();
   });
 
-  it('asks once on an install that was never asked, then syncs', async () => {
-    const requestAuthorization = jest.fn(async () => true);
-    const markAutoRequested = jest.fn();
-    const { deps, calls } = makeDeps({
-      needsAuthorization: async () => true,
-      hasAutoRequested: () => false,
-      markAutoRequested,
-      requestAuthorization,
-    });
-
-    const outcome = await runHealthKitSync({ force: true }, deps);
-
-    expect(markAutoRequested).toHaveBeenCalledTimes(1);
-    expect(requestAuthorization).toHaveBeenCalledTimes(1);
-    expect(outcome.status).toBe('synced');
-    expect(calls.savedActivity).toHaveLength(1);
-  });
-
-  it('never asks a second time on the same install', async () => {
+  it('never prompts from a sync, even with undecided types', async () => {
     const requestAuthorization = jest.fn(async () => true);
     const { deps, calls } = makeDeps({
       needsAuthorization: async () => true,
-      hasAutoRequested: () => true,
+
       requestAuthorization,
     });
 
@@ -279,21 +259,20 @@ describe('per-install authorization (connected account, unasked device)', () => 
   });
 });
 
-describe('out of the stuck state: Allow access from the Home card', () => {
-  it('asks again on a deliberate tap, even after the one automatic ask, then syncs', async () => {
+describe('out of the stuck state: Continue from the Home card', () => {
+  it('asks only on a deliberate tap, then syncs', async () => {
     const requestAuthorization = jest.fn(async () => true);
     let asked = false;
     const { deps, calls } = makeDeps({
       // Undecided until the sheet is answered.
       needsAuthorization: async () => !asked,
-      hasAutoRequested: () => true,
       requestAuthorization: async () => {
         asked = true;
         return requestAuthorization();
       },
     });
 
-    // The automatic path is stuck: already asked once, still undecided.
+    // Background sync waits for an explicit user action.
     expect(await runHealthKitSync({ force: true }, deps)).toEqual({
       status: 'skipped',
       reason: 'needs_authorization',

@@ -61,7 +61,7 @@ describe('HealthGlanceCard', () => {
     (wearable.getActiveWearableConnections as jest.Mock).mockResolvedValue([]);
     renderCard();
 
-    await user.click(await screen.findByRole('button', { name: 'Connect Apple Health' }));
+    await user.click(await screen.findByRole('button', { name: 'Apple Health' }));
     expect(screen.getByText('Connect Wearable sheet')).toBeInTheDocument();
   });
 
@@ -124,17 +124,17 @@ describe('HealthGlanceCard — keeping Apple Health live', () => {
     mockAuthorizeAndSync.mockResolvedValue({ status: 'synced' });
   });
 
-  it('says when this iPhone still needs the Apple Health OK, and Allow access fixes it', async () => {
+  it('says when this iPhone still needs the Apple Health OK, and Continue fixes it', async () => {
     (wearable.getActiveWearableConnections as jest.Mock).mockResolvedValue(appleHealth());
     mockNeedsAuthorization.mockResolvedValueOnce(true).mockResolvedValue(false);
     renderCard();
 
-    expect(await screen.findByText(/needs your OK on this iPhone/i)).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: 'Allow access' }));
+    expect(await screen.findByText(/sharing is optional/i)).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Continue' }));
 
     expect(mockAuthorizeAndSync).toHaveBeenCalledTimes(1);
     expect(await screen.findByRole('button', { name: 'Sync now' })).toBeInTheDocument();
-    expect(screen.queryByText(/needs your OK/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/sharing is optional/i)).not.toBeInTheDocument();
   });
 
   it('Sync now forces a sync', async () => {

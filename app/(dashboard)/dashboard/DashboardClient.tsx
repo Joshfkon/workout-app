@@ -1,4 +1,5 @@
 'use client';
+import { HealthSources } from '@/components/learn/HealthSources';
 
 import { addFoodHref } from '@/lib/nutrition/addFoodLink';
 import { useState, useEffect, useMemo, useCallback } from 'react';
@@ -1803,6 +1804,7 @@ export function DashboardClient({ initialData }: DashboardClientProps) {
 
       {/* 3. At most one nudge */}
       {nudgeCard}
+      <HealthSources topics={['training','nutrition','recovery']} />
 
       {/* Food-only users (hooks/useTrackingFocus) get no workout entry at
           all; "I also lift weights" in Settings brings it back. */}

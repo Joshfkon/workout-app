@@ -59,26 +59,26 @@ const scienceConcepts: ScienceConcept[] = [
       { term: 'MRV', fullName: 'maximum recoverable volume' },
     ],
     icon: IconChartBar,
-    explanation: 'MEV is the least you need to grow. MAV is the sweet spot for gains. MRV is the ceiling—go beyond it and you regress.',
-    application: 'We track your weekly sets per muscle and keep you in the productive zone—typically 10-20 sets/week for most muscles, adjusted for your recovery capacity.',
+    explanation: 'These ranges estimate a starting dose of weekly work, a productive middle range and an upper range that may be hard to recover from.',
+    application: 'Use weekly set totals alongside your performance and recovery. The boundaries are adjustable estimates.',
     deepDive: {
       title: 'Understanding volume landmarks',
       sections: [
         {
           heading: 'What is MEV (minimum effective volume)?',
-          content: 'MEV represents the minimum amount of training volume needed to stimulate muscle growth. Below this threshold, your training won\'t produce meaningful hypertrophy. For most muscles, MEV falls around 6-8 direct sets per week for trained individuals. Beginners can grow on less, while advanced lifters may need more just to maintain.',
+          content: 'You can make progress below the suggested minimum. Training experience, exercise selection and effort all affect the amount of work that helps.',
         },
         {
           heading: 'The MAV sweet spot',
-          content: 'MAV is where the magic happens. This is the volume range where you\'re getting the best return on investment—enough stimulus to grow optimally without excessive fatigue. For most people, MAV falls between 12-20 sets per muscle group per week, though this varies significantly based on training age, recovery capacity, and the specific muscle.',
+          content: 'The middle of a range is a planning guide. Look for repeatable progress with manageable fatigue.',
         },
         {
           heading: 'Understanding MRV (maximum recoverable volume)',
-          content: 'MRV is your ceiling—the most volume you can recover from. Go beyond it and you\'ll accumulate fatigue faster than you recover, leading to regression rather than progress. Key signs you\'re approaching MRV: persistent soreness, declining performance, sleep disruption, and loss of motivation. MRV isn\'t fixed; it changes with sleep, nutrition, stress, and training phase.',
+          content: 'Recovery capacity changes with sleep, stress, food and the rest of your program. A single week above a target does not establish overtraining.',
         },
         {
           heading: 'Practical application',
-          content: 'Start your training block at or slightly above MEV, then progressively add sets each week toward MAV. When performance stalls or you notice MRV warning signs, it\'s time to deload. This "accumulate and dissipate" approach is the foundation of effective periodization.',
+          content: 'Keep volume steady while performance improves. If progress stalls, review recovery and effort before experimenting with a small change in weekly sets.',
         },
       ],
     },
@@ -115,14 +115,14 @@ const scienceConcepts: ScienceConcept[] = [
     title: 'S-tier exercise scoring',
     source: 'Hypertrophy research',
     icon: IconStar,
-    explanation: 'Exercises can be ranked by their hypertrophy effectiveness. S-tier exercises provide maximum muscle stimulus with favorable fatigue profiles and joint-friendly mechanics.',
-    application: 'Every exercise in our database is rated S/A/B/C. Your training block is built with S-tier exercises prioritized, ensuring you\'re doing the most effective movements for muscle growth.',
+    explanation: 'Exercise tiers summarize training preferences such as stability and ease of progression. Your comfort and results matter more than a ranking.',
+    application: 'Use these app ratings to narrow the choices. Pick movements you can repeat with consistent technique.',
     deepDive: {
       title: 'The exercise tier system explained',
       sections: [
         {
           heading: 'What makes an S-tier exercise?',
-          content: 'S-tier exercises score highly across multiple factors: they provide excellent stimulus to the target muscle through a full range of motion, have favorable resistance curves that match muscle strength profiles, generate manageable fatigue, and are joint-friendly for long-term training. Not every great exercise is S-tier for every person—individual anatomy matters.',
+          content: 'Exercises score highly across multiple factors: they provide excellent stimulus to the target muscle through a full range of motion, have favorable resistance curves that match muscle strength profiles, generate manageable fatigue, and are joint-friendly for long-term training. Not every great exercise is S-tier for every person—individual anatomy matters.',
         },
         {
           heading: 'The tier breakdown',
@@ -143,8 +143,8 @@ const scienceConcepts: ScienceConcept[] = [
     title: 'Muscle fiber type dominance',
     source: 'Exercise physiology research',
     icon: IconActivity,
-    explanation: 'Muscles have different proportions of fast-twitch (explosive, fatigable) and slow-twitch (endurance, resistant) fibers. Each type responds to different rep ranges.',
-    application: 'Hamstrings are ~70% fast-twitch: respond to 4-8 reps. Calves are ~60% slow-twitch: need 15-25 reps. Your rep ranges reflect the muscle being trained.',
+    explanation: 'Muscles contain a mixture of fiber types. A muscle name cannot tell us your individual mix or ideal rep range.',
+    application: 'Suggested ranges are starting points. You can choose another range that lets you train the target muscle with good control.',
     deepDive: {
       title: 'Training by fiber type',
       sections: [
@@ -154,43 +154,43 @@ const scienceConcepts: ScienceConcept[] = [
         },
         {
           heading: 'Muscle-specific fiber composition',
-          content: 'Research shows consistent patterns: Calves (soleus) are ~60-80% slow-twitch, evolved for constant postural work. Hamstrings are ~70% fast-twitch, designed for explosive hip extension. Quads are mixed but lean fast-twitch. Delts are relatively balanced. Back muscles vary by function.',
+          content: 'The proportions of different fibers vary across people, muscles and regions within a muscle.',
         },
         {
           heading: 'Rep range implications',
-          content: 'Fast-twitch dominant muscles respond well to heavier loads and lower reps (4-10 range)—they can generate the force needed and benefit from the mechanical tension. Slow-twitch dominant muscles often respond better to higher reps (12-25+) with shorter rest periods, matching their fatigue-resistant nature.',
+          content: 'A range of loads can support hypertrophy. With lighter weights, reaching a challenging effort may require many more repetitions.',
         },
         {
           heading: 'Individual variation',
-          content: 'While averages exist, individuals vary. Some people are "fast-twitch dominant" overall and respond better to heavy training across the board. Others are slow-twitch dominant and thrive on higher volume. Pay attention to how your muscles respond—consistent strength gains usually indicate you\'re matching your fiber type.',
+          content: 'Keep the movement and technique consistent when comparing weeks. A gain in reps cannot identify your fiber type.',
         },
       ],
     },
   },
   {
     title: 'Evidence-based protein requirements',
-    source: 'Schoenfeld and Aragon research',
+    source: 'Morton and colleagues',
     icon: IconMeat,
-    explanation: 'Muscle protein synthesis is maximized at 1.6-2.2g/kg of protein daily for trained individuals. Higher protein becomes even more critical during caloric deficits to prevent muscle loss.',
-    application: 'Our macro calculator sets protein at 1g/lb (2.2g/kg) by default—the gold standard for lifters. When on GLP-1 medications, we increase to 1.2g/lb to protect muscle during aggressive cuts.',
+    explanation: 'A large analysis of resistance training studies found diminishing average gains in fat-free mass around 1.6 g of protein per kilogram per day.',
+    application: 'The calculator provides an adjustable target. Your needs can vary with energy intake, training and medical history.',
     deepDive: {
       title: 'The science of protein intake',
       sections: [
         {
           heading: 'The research consensus',
-          content: 'Meta-analyses by Schoenfeld, Aragon, and others consistently show that 1.6-2.2g/kg (0.7-1g/lb) of protein daily maximizes muscle protein synthesis in resistance-trained individuals. Going higher doesn\'t hurt, but additional benefits diminish. This is substantially higher than RDA recommendations, which are designed for sedentary individuals, not athletes.',
+          content: 'The average response in a study cannot determine an individual requirement. Morton and colleagues studied healthy adults performing resistance training.',
         },
         {
           heading: 'Protein timing and distribution',
-          content: 'While total daily protein matters most, distribution helps. Aim for 4-6 protein feedings of 0.4-0.5g/kg each (roughly 25-50g per meal for most people). This keeps muscle protein synthesis elevated throughout the day. The "anabolic window" post-workout exists but is wider than once thought—a few hours, not 30 minutes.',
+          content: 'Planning meals with a source of protein can make it easier to reach a daily target. Choose a schedule you can maintain.',
         },
         {
           heading: 'Protein during a deficit',
-          content: 'When cutting, protein becomes even more critical. Research shows that higher protein intakes (up to 2.3-3.1g/kg) help preserve lean mass during caloric restriction. The leaner you are and the more aggressive your deficit, the more protein you need to protect muscle. This is why we recommend 1.2g/lb for GLP-1 users on aggressive cuts.',
+          content: 'During weight loss, resistance training and adequate protein can help preserve lean tissue. A dietitian can help personalize a plan.',
         },
         {
           heading: 'Protein quality matters',
-          content: 'Not all protein is equal. Animal proteins are "complete" with all essential amino acids in good proportions. Plant proteins can work but often need to be combined for complete amino acid profiles. Leucine content is particularly important—aim for 2-3g leucine per meal to maximally stimulate muscle protein synthesis.',
+          content: 'A varied diet can include protein from dairy, eggs, legumes, soy, fish or meat. Choose foods that meet your needs and preferences.',
         },
       ],
     },
@@ -204,7 +204,7 @@ const scienceConcepts: ScienceConcept[] = [
     ],
     icon: IconGauge,
     explanation: 'RPE and RIR let you train to appropriate intensity based on how you feel that day, not a fixed percentage of your one-rep max (1RM) that ignores recovery state.',
-    application: 'Start training blocks at 3 RIR (could do 3 more). Progress to 1 RIR by the end. Last sets can go to 0 RIR. This systematic approach ensures progressive overload without burning out.',
+    application: 'The app can vary the target across a block. Record how many reps you actually had left. Training to failure on every set is unnecessary.',
     deepDive: {
       title: 'Training by feel, backed by science',
       sections: [
@@ -232,8 +232,8 @@ const scienceConcepts: ScienceConcept[] = [
     source: 'Metabolic research',
     terms: [{ term: 'TDEE', fullName: 'total daily energy expenditure' }],
     icon: IconFlame,
-    explanation: 'Generic formulas can be off by 300-500 calories. By tracking your actual weight changes against calorie intake, we back-calculate your personal burn rate using least-squares regression.',
-    application: 'After 2-3 weeks of logging, we calculate YOUR actual TDEE from real data. Weight predictions become highly accurate once your estimate stabilizes.',
+    explanation: 'Energy formulas provide a starting estimate. Logging weight and food over time helps refine it.',
+    application: 'Look at trends over multiple weeks. Fluid shifts and incomplete food logs can move the estimate even if your energy needs have stayed the same.',
     link: '/dashboard/learn/adaptive-tdee',
     deepDive: {
       title: 'Your personal metabolism decoded',
@@ -259,10 +259,10 @@ const scienceConcepts: ScienceConcept[] = [
   },
   {
     title: 'Daily undulating periodization (DUP)',
-    source: 'Dr. Greg Nuckols and others',
+    source: 'Greg Nuckols and others',
     icon: IconWaveSine,
     explanation: 'Instead of training heavy for weeks then light for weeks (linear periodization), DUP rotates intensity daily. Monday: strength (4-6 reps). Wednesday: hypertrophy (8-12). Friday: power.',
-    application: 'Our training block builder can create DUP programs that hit each muscle with different stimuli each session, maximizing both strength and size adaptations.',
+    application: 'Varying repetitions can help distribute demanding work. It is one option for organizing your week.',
     deepDive: {
       title: 'Why varying your training works',
       sections: [
@@ -289,8 +289,8 @@ const scienceConcepts: ScienceConcept[] = [
     title: 'Fatigue budget system',
     source: 'Training load research',
     icon: IconBattery2,
-    explanation: 'Both systemic (CNS) and local muscle fatigue accumulate during training. Exceeding your recovery capacity leads to overtraining, injury, and regression instead of gains.',
-    application: 'Each exercise has a "fatigue cost" (compounds: 8-12 pts, isolations: 3-5 pts). We track your weekly fatigue budget and trigger deloads when you\'re approaching your limit.',
+    explanation: 'A demanding session can change how ready you feel for the next one. Recovery depends on more than training volume.',
+    application: 'Fatigue points are an app planning tool. Compare suggestions with your recent performance and how you feel.',
     deepDive: {
       title: 'Managing fatigue for long-term progress',
       sections: [
@@ -317,7 +317,7 @@ const scienceConcepts: ScienceConcept[] = [
     title: 'Progressive overload mechanics',
     source: 'Fundamental training principle',
     icon: IconBarbell,
-    explanation: 'To grow, you must progressively do more: more weight, more reps, more sets, less rest, better technique. The body adapts to what you demand of it.',
+    explanation: 'As training gets easier, you can gradually increase the challenge. Improvements in technique can also make comparisons more meaningful.',
     application: 'Each week, we suggest adding 1-2 reps or 2.5% weight to key lifts. When you hit the top of your rep range with good form, we recommend increasing load.',
     deepDive: {
       title: 'The foundation of all progress',
@@ -342,21 +342,21 @@ const scienceConcepts: ScienceConcept[] = [
     },
   },
   {
-    title: 'FFMI and natural limits',
+    title: 'Interpreting FFMI',
     source: 'Body composition research',
     icon: IconRuler,
-    explanation: 'Fat-free mass index (FFMI) normalizes lean mass by height. Natural lifters typically max out around 25 FFMI. Knowing your position helps set realistic expectations.',
-    application: 'Enter your DEXA data and we calculate your FFMI. Compare against natural benchmarks to understand if you should bulk, cut, or recomp. AI coaching adapts recommendations accordingly.',
+    explanation: 'Fat-free mass index (FFMI) expresses fat-free mass relative to height. It cannot predict an individual limit on muscle growth.',
+    application: 'Compare your own measurements over time using a consistent method.',
     deepDive: {
       title: 'Understanding your muscular potential',
       sections: [
         {
           heading: 'What is FFMI?',
-          content: 'Fat-free mass index (FFMI) = lean mass in kg / (height in meters)². It normalizes muscle mass by height, allowing fair comparison between individuals of different sizes. FFMI of 20 is average for non-training males. Natural lifters with good genetics and years of training typically reach 23-25.',
+          content: 'Divide fat-free mass in kilograms by height in meters squared. Fat-free mass includes water, bone and other tissues in addition to muscle.',
         },
         {
-          heading: 'The natural limit research',
-          content: 'Studies of pre-steroid era athletes and natural bodybuilding competitors suggest an FFMI ceiling around 25-26 for genetically gifted naturals. Values above 26 are extremely rare without pharmaceutical assistance. This doesn\'t mean you can\'t look impressive—an FFMI of 23-24 with low body fat looks exceptionally muscular.',
+          heading: 'Limits of population comparisons',
+          content: 'Kouri and colleagues reported values in a particular sample of male athletes. A cutoff from that study cannot determine drug use or potential in an individual.',
         },
         {
           heading: 'Calculating your FFMI',
@@ -364,35 +364,35 @@ const scienceConcepts: ScienceConcept[] = [
         },
         {
           heading: 'Using FFMI for decision making',
-          content: 'If your FFMI is below 22-23, you likely have significant room to grow—prioritize building muscle with slight caloric surplus. If you\'re approaching 24-25, you\'re nearing natural limits—focus on optimizing body composition rather than expecting massive size gains. This prevents spinning wheels on unrealistic goals.',
+          content: 'Compare trends with your training history, preferences and goals. Avoid changing your calorie target on the basis of FFMI alone.',
         },
       ],
     },
   },
   {
     title: 'GLP-1 and muscle preservation',
-    source: 'Recent clinical research',
+    source: 'Joint clinical advisory on GLP-1 therapy',
     icon: IconPill,
-    explanation: 'GLP-1 agonists (Ozempic, Mounjaro) cause rapid weight loss, but up to 40% can be muscle without intervention. Higher protein and resistance training are essential for preservation.',
-    application: 'When you indicate GLP-1 use, we boost protein targets to 1.2g/lb and ensure your training program maintains sufficient volume to preserve muscle during aggressive cuts.',
+    explanation: 'Weight loss can include lean tissue. The amount varies, and changes in lean mass include more than muscle.',
+    application: 'The calculator can adjust its estimate for medication use. Review nutrition and activity targets with your clinician or dietitian.',
     deepDive: {
       title: 'Protecting muscle on GLP-1 medications',
       sections: [
         {
           heading: 'The muscle loss problem',
-          content: 'GLP-1 agonists like semaglutide (Ozempic/Wegovy) and tirzepatide (Mounjaro) produce dramatic weight loss—often 15-20%+ of body weight. But studies show 25-40% of weight lost can be lean mass, not fat. Without intervention, you may end up "skinny fat" with reduced metabolism and less muscle than when you started.',
+          content: 'Reduced appetite can make it difficult to meet nutritional needs. Tell your care team if you are struggling to eat or drink enough.',
         },
         {
-          heading: 'Why GLP-1s accelerate muscle loss',
-          content: 'These medications suppress appetite dramatically, often creating severe caloric deficits of 1000+ calories. Such aggressive deficits, combined with reduced protein intake (because you\'re eating less overall) and potential reduction in physical activity, create the perfect storm for muscle catabolism.',
+          heading: 'When to check in',
+          content: 'Your prescriber can review appetite, side effects, weight trends and other health conditions together. Do not change a medication based on this app.',
         },
         {
-          heading: 'The intervention protocol',
-          content: 'Research and clinical experience suggest three key interventions: 1) High protein intake (1.2g/lb or higher) to maximize muscle protein synthesis despite the deficit. 2) Consistent resistance training with sufficient volume to signal muscle preservation. 3) Avoiding excessive deficits—eating enough to support training even if appetite is low.',
+          heading: 'Topics for a care visit',
+          content: 'The joint clinical advisory discusses nutrient intake, hydration and resistance exercise. A clinician can tailor these to your circumstances.',
         },
         {
           heading: 'Realistic expectations',
-          content: 'Even with optimal intervention, some muscle loss is likely during rapid weight loss. The goal is minimization, not complete prevention. Expect to lose some strength during the weight loss phase—this is normal. Once you reach goal weight and return to maintenance calories, you can rebuild any lost muscle relatively quickly.',
+          content: 'Track changes in daily function and strength as well as weight. Discuss unexpected changes with your care team.',
         },
       ],
     },
@@ -402,14 +402,14 @@ const scienceConcepts: ScienceConcept[] = [
 const quickStats = [
   { value: '12+', label: 'Research principles' },
   { value: '300K+', label: 'Foods in the database' },
-  { value: '500+', label: 'S-tier exercises' },
+  { value: '500+', label: 'Exercises' },
   { value: 'AI', label: 'Coaching notes' },
 ];
 
 const researchers = [
   { name: 'Dr. Mike Israetel', topic: 'Volume, SFR, RP system' },
   { name: 'Dr. Brad Schoenfeld', topic: 'Hypertrophy mechanisms' },
-  { name: 'Dr. Greg Nuckols', topic: 'Periodization research' },
+  { name: 'Greg Nuckols', topic: 'Periodization research' },
   { name: 'Dr. Eric Helms', topic: 'Natural bodybuilding' },
 ];
 
@@ -434,7 +434,7 @@ export default function SciencePage() {
       <ArticleHeader
         backHref=""
         title="The science behind HyperTrack"
-        subtitle="Every algorithm in HyperTrack is based on peer-reviewed research and proven training methods. Here is the science behind your progress."
+        subtitle="See how training research informs the app and where HyperTrack uses estimates."
       />
 
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">

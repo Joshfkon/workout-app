@@ -104,9 +104,6 @@ export interface HealthKitSyncDeps {
   needsAuthorization: () => Promise<boolean>;
   /** Present the Health sheet. Resolves true when the flow completed. */
   requestAuthorization: () => Promise<boolean>;
-  /** Has this install already auto-presented the sheet once? */
-  hasAutoRequested: () => boolean;
-  markAutoRequested: () => void;
   fetchSleep: typeof fetchHealthKitSleepSamples;
   fetchHrv: typeof fetchHealthKitDailyHrv;
   fetchRhr: typeof fetchHealthKitDailyRestingHeartRate;
@@ -119,37 +116,12 @@ export interface HealthKitSyncDeps {
   now: () => Date;
 }
 
-/**
- * Per-install marker: the sync has already put the Health permission sheet up
- * once on this install. Lives in the web view's localStorage, which is wiped
- * with the app — exactly the lifetime of the HealthKit authorization itself.
- */
-export const HEALTHKIT_AUTO_AUTH_KEY = 'hypertrack:healthkit-auto-auth-requested';
-
-function hasAutoRequestedAuthorization(): boolean {
-  try {
-    return window.localStorage.getItem(HEALTHKIT_AUTO_AUTH_KEY) === '1';
-  } catch {
-    // Storage unavailable: claim "already asked" so we can never loop.
-    return true;
-  }
-}
-
-function markAutoRequestedAuthorization(): void {
-  try {
-    window.localStorage.setItem(HEALTHKIT_AUTO_AUTH_KEY, '1');
-  } catch {
-    // Best effort — iOS itself never shows the sheet twice for decided types.
-  }
-}
 
 const defaultDeps: HealthKitSyncDeps = {
   isAvailable: isHealthKitAvailable,
   getContext: getHealthKitSyncContext,
   needsAuthorization: healthKitNeedsAuthorizationRequest,
   requestAuthorization: async () => (await requestHealthKitPermissions()).granted,
-  hasAutoRequested: hasAutoRequestedAuthorization,
-  markAutoRequested: markAutoRequestedAuthorization,
   fetchSleep: fetchHealthKitSleepSamples,
   fetchHrv: fetchHealthKitDailyHrv,
   fetchRhr: fetchHealthKitDailyRestingHeartRate,
@@ -188,20 +160,10 @@ export async function runHealthKitSync(
       return { status: 'skipped', reason: 'not_connected' };
     }
 
-    // The account is connected, but HealthKit authorization is per install.
-    // After a reinstall or on another iPhone this install has never been
-    // asked, and every query below would quietly return nothing — "connected"
-    // with no steps. Present the sheet ONCE per install so connecting really
-    // is a one-time act; after that (allowed or declined) iOS reports the
-    // types as decided and this branch is never taken again.
+    // A linked account on another device is not consent to present a sheet
+    // here. Only an explicit Continue action may start authorization.
     if (await deps.needsAuthorization()) {
-      if (deps.hasAutoRequested()) {
-        return { status: 'skipped', reason: 'needs_authorization' };
-      }
-      deps.markAutoRequested();
-      if (!(await deps.requestAuthorization())) {
-        return { status: 'skipped', reason: 'needs_authorization' };
-      }
+      return { status: 'skipped', reason: 'needs_authorization' };
     }
 
     lastSyncStartedAt = now.getTime();
@@ -320,11 +282,7 @@ export async function runHealthKitSync(
 /**
  * Present the Health permission sheet from a deliberate tap, then sync.
  *
- * The automatic request in runHealthKitSync fires at most once per install.
- * If that sheet never actually showed (or was dismissed without a choice),
- * iOS still reports the types as undecided and every later sync skips with
- * 'needs_authorization' — silently, so the account looks connected while
- * nothing arrives. The Home health card offers this as "Allow access".
+ * Foreground sync never presents this sheet, including after a reinstall.
  */
 export async function authorizeHealthKitAndSync(
   deps: HealthKitSyncDeps = defaultDeps
