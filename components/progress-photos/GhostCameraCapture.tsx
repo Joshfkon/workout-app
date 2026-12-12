@@ -22,6 +22,8 @@ export function GhostCameraCapture({ ghostUrl, onCapture, onCancel }: GhostCamer
   const [facingMode, setFacingMode] = useState<'user' | 'environment'>('user');
   const [ghostOpacity, setGhostOpacity] = useState(35);
   const [error, setError] = useState<string | null>(null);
+  const [guide,setGuide]=useState(false);
+  const [hint,setHint]=useState('');
   const [isReady, setIsReady] = useState(false);
 
   const stopStream = useCallback(() => {
@@ -67,6 +69,40 @@ export function GhostCameraCapture({ ghostUrl, onCapture, onCancel }: GhostCamer
   // Mirror the front camera like a mirror; capture matches the preview so the
   // saved photo lines up with what the user aligned against the ghost.
   const mirrored = facingMode === 'user';
+
+  useEffect(()=>{
+    if(!guide || !isReady) return;
+    const controller=new AbortController();
+    const signal=controller.signal;
+    async function guidePose(){
+      setHint('Loading on-device guide…');
+      const {createPoseDetector}=await import('@/lib/poseDetector');
+      const {measureTorso}=await import('@/services/photoAlignment');
+      const detector=await createPoseDetector(signal);
+      if(!detector)return;
+      const canvas=document.createElement('canvas');canvas.width=360;canvas.height=480;
+      const ctx=canvas.getContext('2d')!;
+      try{
+        while(!signal.aborted){
+          const v=videoRef.current;
+          if(!v || !v.videoWidth)break;
+          const width=Math.min(v.videoWidth,v.videoHeight*.75),height=width/.75;
+          ctx.drawImage(v,(v.videoWidth-width)/2,(v.videoHeight-height)/2,width,height,0,0,360,480);
+          const result=detector.detect(canvas);
+          try{
+            const pose=measureTorso(result.landmarks,.75);
+            const x=pose && mirrored?1-pose.x:pose?.x??.5;
+            setHint(!pose?'Show shoulders and hips':x<.44?'Center to the right':x>.56?'Center to the left':
+              pose.length>.38?'Step back':pose.length<.24?'Move closer':Math.abs(pose.tilt)>.09?'Level your pose':
+              Math.abs(pose.y-.45)>.07?'Center torso in guide':'Ready · hold this position');
+          }finally{result.close();}
+          await new Promise(r=>setTimeout(r,500));
+        }
+      }finally{detector.close();}
+    }
+    void guidePose().catch(()=>{if(!signal.aborted)setHint('Guide unavailable. Use the outline.');});
+    return ()=>controller.abort();
+  },[guide,isReady,mirrored]);
 
   const handleCapture = async () => {
     const video = videoRef.current;
@@ -120,6 +156,10 @@ export function GhostCameraCapture({ ghostUrl, onCapture, onCancel }: GhostCamer
           className="absolute inset-0 w-full h-full object-cover"
           style={mirrored ? { transform: 'scaleX(-1)' } : undefined}
         />
+        {guide && isReady && <>
+          <div className="absolute top-[28%] left-1/4 w-1/2 h-[34%] rounded-[40%] border-2 border-dashed border-white/80 pointer-events-none"/>
+          <p className="absolute inset-x-3 bottom-3 text-center p-2 rounded-xl text-white bg-black/75 z-10">{hint}</p>
+        </>}
         {ghostUrl && isReady && (
           /* eslint-disable-next-line @next/next/no-img-element */
           <img
@@ -156,6 +196,7 @@ export function GhostCameraCapture({ ghostUrl, onCapture, onCancel }: GhostCamer
         </button>
       </div>
 
+      {isReady && <button type="button" className="text-action min-h-[44px]" aria-pressed={guide} onClick={()=>setGuide(!guide)}>{guide?'Hide pose guide':'Guide my pose on device'}</button>}
       {ghostUrl && (
         <label className="flex items-center gap-2 text-caption text-ink-2">
           <span className="w-24 shrink-0">Ghost overlay</span>
