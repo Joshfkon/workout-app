@@ -199,7 +199,7 @@ function handleActivity(data: ActivityData) {
     case 'personal_record':
       // TypeScript should know this is PersonalRecordData
       expectType<string>(data.exercise_name);
-      expectType<'weight' | 'reps' | 'volume' | 'e1rm'>(data.pr_type);
+      expectType<'weight' | 'reps' | 'volume' | 'e1rm' | 'duration'>(data.pr_type);
       break;
     case 'streak_milestone':
       expectType<number>(data.streak_days);
