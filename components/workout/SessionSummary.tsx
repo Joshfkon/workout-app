@@ -800,6 +800,23 @@ export function SessionSummary({
     </div>
   );
 
+  const recap = (() => {
+    if (!exerciseDetails.length) return null;
+    const flagged = exerciseDetails.find(row => row.sets.some(set => set.feedback?.discomfort));
+    const short = exerciseDetails.find(row => row.sets.length < row.targetSets);
+    const best = exerciseDetails.find(row => row.pr);
+    const next = flagged ? 'Review the discomfort logged for ' + flagged.name + ' before changing targets.'
+      : session.isDeload ? 'Deload recorded. Keep this session separate from regular performance comparisons.'
+      : short ? short.name + ' finished at ' + short.sets.length + '/' + short.targetSets + ' sets. Check time and recovery before repeating it.'
+      : skippedBlocks.length ? 'Review the skipped work before your next session.'
+      : 'Confirm your effort on a repeat set next time to make comparisons more useful.';
+    return <div className="rounded-xl p-3 bg-fill space-y-1 text-subhead">
+      <p className="font-semibold">{best && !session.isDeload ? best.name + ' · personal record' : 'Session recap'}</p>
+      <p>{exerciseDetails.filter(row => row.sets.length >= row.targetSets).length} of {exerciseDetails.length} started exercises reached their set targets.</p>
+      <p className="text-ink-2">{next}</p>
+    </div>;
+  })();
+
   // ---------------------------------------------------------------------------
   // Layer 1: FINISH CARD — one compact screen of capturable-now inputs.
   // All analytics live on the full report (the saved workout's read-only view).
@@ -841,6 +858,7 @@ export function SessionSummary({
 
         {/* One compact stat strip */}
         {statStrip}
+        {recap}
 
         {/* Noteworthy one-liner → links into the full report */}
         {noteworthyParts.length > 0 && (
@@ -1148,6 +1166,7 @@ export function SessionSummary({
 
       {/* Session totals — the single stat strip (same one the finish card shows) */}
       {statStrip}
+        {recap}
 
       {/* Quality Score Ring */}
       {totalSets > 0 && (

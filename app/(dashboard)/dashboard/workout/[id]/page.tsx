@@ -2,6 +2,8 @@
 
 import { useDocumentTitle } from '@/hooks/useDocumentTitle';
 import { SessionTools } from '@/components/insights/SessionTools';
+import { GymTools } from '@/components/workout/GymTools';
+import { deferBlock } from '@/lib/training/personalSession';
 
 import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
@@ -985,6 +987,7 @@ export default function WorkoutPage() {
   // State for showing swap modal for a specific exercise due to injury
   const [showSwapForInjury, setShowSwapForInjury] = useState<string | null>(null);
   const [showPageLevelSwapModal, setShowPageLevelSwapModal] = useState(false);
+  const [temporarySwap, setTemporarySwap] = useState(false);
   const [swapTargetBlockId, setSwapTargetBlockId] = useState<string | null>(null);
   const [swapSearchQuery, setSwapSearchQuery] = useState('');
   
@@ -4935,7 +4938,7 @@ export default function WorkoutPage() {
     };
   }, [isDraggingBlock, blocks.length, handleBlockDragEnd]);
 
-  const handleExerciseSwap = async (blockId: string, newExercise: Exercise) => {
+  const handleExerciseSwap = async (blockId: string, newExercise: Exercise, todayOnly = false) => {
     // Capture original exercise info before swap for override tracking
     const originalBlock = blocksRef.current.find(b => b.id === blockId);
     // Sets already logged against this block were performed on the ORIGINAL
@@ -5102,7 +5105,7 @@ export default function WorkoutPage() {
         setError(null);
 
         // Save exercise override to mesocycle for future sessions
-        if (session?.mesocycleId && originalBlock) {
+        if (!todayOnly && session?.mesocycleId && originalBlock) {
           try {
             // Fetch current mesocycle overrides
             const { data: mesocycle } = await supabase
@@ -6022,7 +6025,7 @@ export default function WorkoutPage() {
           setupNote: '',
           movementPattern: '',
           equipmentRequired: [],
-        });
+        }, temporarySwap);
         setShowSwapForInjury(null);
         setCustomSwapBlockId(null);
         setShowCustomExercise(false);
@@ -7436,6 +7439,7 @@ export default function WorkoutPage() {
         </svg>
       ),
       onSelect: () => {
+        setTemporarySwap(false);
         setSwapTargetBlockId(block.id);
         setSwapSearchQuery('');
         if (availableExercises.length === 0) fetchExercises();
@@ -7832,6 +7836,29 @@ export default function WorkoutPage() {
         onMinimize={() => router.push('/dashboard/log')}
       />
 
+      {session && currentBlock && !skippedBlockIds.has(currentBlock.id) && (() => {
+        const gym = resolveEffectiveLocation(blockLocations[currentBlock.id], sessionLocationId);
+        const next = blocks.findIndex((b, i) => i > currentBlockIndex && !skippedBlockIds.has(b.id) && !isBlockComplete(b));
+        return <GymTools key={JSON.stringify([currentBlock.id, currentBlock.exerciseId, gym])}
+          user={session.userId} gym={gym} gymName={locationNameById(gym)}
+          exercise={currentBlock.exerciseId} name={currentBlock.exercise.name}
+          showBusy={!isBlockComplete(currentBlock)}
+          canDefer={next >= 0 && !currentBlock.supersetGroupId && currentBlockSets.length === 0}
+          onDefer={() => {
+            const reordered = deferBlock(blocks, currentBlockIndex);
+            if (!reordered || next < 0 || currentBlockSets.length) return;
+            setBlocks(reordered);
+            setCurrentBlockIndex(next - 1);
+            void persistBlockOrder(reordered);
+          }}
+          onSwap={() => {
+            setTemporarySwap(true);
+            setSwapTargetBlockId(currentBlock.id);
+            setSwapSearchQuery('');
+            if (!availableExercises.length) fetchExercises();
+            setShowPageLevelSwapModal(true);
+          }} />;
+      })()}
       {session && !!activeBlocks.length && <SessionTools blocks={blocks} done={completedSets}
         skipped={skippedBlockIds} user={session.userId} session={session.id} deload={session.isDeload}
         resize={handleTargetSetsChange} skip={handleSkipBlock} pair={toggleSuperset} />}
@@ -8162,6 +8189,7 @@ export default function WorkoutPage() {
                             className="ml-2 underline font-medium"
                             onClick={(e) => {
                               e.stopPropagation();
+                              setTemporarySwap(false);
                               setSwapTargetBlockId(block.id);
                               setSwapSearchQuery('');
                               if (availableExercises.length === 0) {
@@ -8216,7 +8244,8 @@ export default function WorkoutPage() {
                       setShowSwapForInjury(null); // Clear after swap
                     }}
                     onCreateCustomSwap={(initialName) => {
-                      setCustomSwapBlockId(block.id);
+                              setTemporarySwap(false);
+                              setCustomSwapBlockId(block.id);
                       setCustomSwapInitialName(initialName ?? '');
                       setShowCustomExercise(true);
                     }}
@@ -9133,7 +9162,7 @@ export default function WorkoutPage() {
               <div className="p-4 border-b border-sep">
                 <div className="flex items-center justify-between">
                   <div>
-                    <h3 className="text-headline font-semibold text-ink">Swap exercise</h3>
+                    <h3 className="text-headline font-semibold text-ink">{temporarySwap ? 'Swap for today' : 'Swap exercise'}</h3>
                     <p className="text-subhead text-ink-2">
                       Replace <span className="text-status-warn font-medium">{targetBlock.exercise.name}</span>
                     </p>
@@ -9197,7 +9226,7 @@ export default function WorkoutPage() {
                           setupNote: '',
                           movementPattern: '',
                           equipmentRequired: [],
-                        });
+                        }, temporarySwap);
                         setShowPageLevelSwapModal(false);
                         setAutoAdjustMessage(`✓ Swapped ${targetBlock.exercise.name} → ${alt.name}`);
                         setTimeout(() => setAutoAdjustMessage(null), 5000);

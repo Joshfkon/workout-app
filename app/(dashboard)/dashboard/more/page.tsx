@@ -1,4 +1,5 @@
 'use client';
+import { QuickFind } from '@/components/dashboard/QuickFind';
 
 import { useDocumentTitle } from '@/hooks/useDocumentTitle';
 import { usePrefetchSettings } from '@/hooks/useSettingsQuery';
@@ -105,6 +106,7 @@ export default function MorePage() {
   return (
     <div className="space-y-6 animate-fade-in">
       <h1 className="text-large-title text-ink">More</h1>
+      <QuickFind />
 
       {visibleSections.map((section) => (
         <ListGroup key={section.title} title={section.title}>

@@ -6,6 +6,7 @@ export async function timelineMovie(
   signal: AbortSignal,
   onFrame: (n: number) => void,
   coverPercent = 0,
+  captions: string[] = [],
 ) {
   const canvas = document.createElement('canvas');
   const ctx = canvas.getContext('2d')!;
@@ -18,7 +19,7 @@ export async function timelineMovie(
   let failed = false;
   let last = -1;
   let finished: Promise<void> | undefined;
-  const footer = 112;
+  const footer = captions.length ? 152 : 112;
   const layout = layoutTimeline(frames);
   try {
     await playTimeline({
@@ -49,8 +50,13 @@ export async function timelineMovie(
         ctx.fillStyle = '#9caebe';
         ctx.font = '20px sans-serif';
         ctx.fillText('HyperTrack', canvas.width - 142, h + 81);
+        if (captions[index]) {
+          ctx.fillStyle = '#fff';
+          ctx.font = 'bold 22px sans-serif';
+          ctx.fillText(captions[index], 22, h + 124, canvas.width - 44);
+        }
         ctx.fillStyle = '#62dfca';
-        ctx.fillRect(0, h + 105, (canvas.width * position) / Math.max(1, frames.length - 1), 7);
+        ctx.fillRect(0, canvas.height - 7, (canvas.width * position) / Math.max(1, frames.length - 1), 7);
         if (!recorder) {
           // Start only after the first opaque frame and footer are on screen.
           stream = canvas.captureStream(30);

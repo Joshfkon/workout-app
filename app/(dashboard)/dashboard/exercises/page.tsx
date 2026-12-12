@@ -129,7 +129,8 @@ export default function ExercisesPage() {
   const queryClient = useQueryClient();
   const searchParams = useSearchParams();
   const router = useRouter();
-  const [search, setSearch] = useState('');
+  const [search, setSearch] = useState(searchParams.get('q') ?? '');
+  useEffect(() => { setSearch(searchParams.get('q') ?? ''); }, [searchParams]);
   const [selectedMuscle, setSelectedMuscle] = useState<string | null>(null);
   const [selectedEquipment, setSelectedEquipment] = useState<string | null>(null);
   const [expandedExercise, setExpandedExercise] = useState<string | null>(null);
