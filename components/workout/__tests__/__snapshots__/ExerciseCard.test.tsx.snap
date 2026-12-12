@@ -376,6 +376,7 @@ exports[`ExerciseCard Snapshot Tests renders active state with logger row and su
             data-testid="rir-preset-note"
           >
             Preset to your target (2) so logging is one tap. Tap another if the set felt different.
+             Tap your rating to confirm it for comparisons, even if it matches the preset.
           </p>
           <div
             aria-labelledby="effort-q-1"

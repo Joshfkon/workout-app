@@ -1,3 +1,5 @@
+import { readImportedEffort } from './importedEffort';
+import { weeksCovered } from '@/lib/import/importedVolume';
 import { perSetGroupCredits } from './shared/volumeCredit';
 import { getSetReps } from './shared/setModality';
 import { rirFromFeedback } from './effectiveVolume';
@@ -9,6 +11,8 @@ export interface ReviewSession {
   is_deload: boolean;
   duration_seconds: number | null;
   exercise_blocks: {
+    id?: string;
+    target_sets?: number;
     exercises: {
       id: string;
       name: string;
@@ -38,6 +42,7 @@ export interface ReviewData {
     soreness_before: number | null;
     workload: number | null;
   }[];
+  foodCoverage?: { day: string; status: 'complete' | 'partial' }[];
   food: { logged_at: string; calories: number; protein: number }[];
   sleep: { local_day: string; hours: number }[];
   weights: { logged_at: string; weight: number; unit: string }[];
@@ -76,8 +81,9 @@ type Sample = {
   count: number;
   effort: number | null;
   uncomfortable: boolean;
+  imported: boolean;
 };
-type Lift = { key: string; name: string; group: string; gym: string; samples: Sample[] };
+type Lift = { exercise: string; key: string; name: string; group: string; gym: string; samples: Sample[] };
 export function collect(data: ReviewData, from: string, to: string) {
   const sessions = data.sessions.filter((s) => between(s.day, from, to));
   const lifts = new Map<string, Lift>();
@@ -107,6 +113,7 @@ export function collect(data: ReviewData, from: string, to: string) {
         const key = JSON.stringify([ex.id, set.location_id]);
         const lift: Lift = lifts.get(key) ?? {
           key,
+          exercise: ex.id,
           name: ex.name,
           group,
           gym:
@@ -114,8 +121,10 @@ export function collect(data: ReviewData, from: string, to: string) {
             (set.location_id ? 'Other gym' : 'Unspecified gym'),
           samples: [],
         };
-        const effort =
-          !set.feedback || typeof set.feedback !== 'object' || set.feedback.rirSource
+        const imported = readImportedEffort(set.feedback);
+        const effort = imported
+          ? imported.rir
+          : !set.feedback || typeof set.feedback !== 'object' || set.feedback.rirSource
             ? null
             : rirFromFeedback(set.feedback);
         lift.samples.push({
@@ -125,6 +134,7 @@ export function collect(data: ReviewData, from: string, to: string) {
           count,
           effort: effort != null && effort >= 0 && effort <= 4 ? effort : null,
           uncomfortable: !!set.feedback?.discomfort,
+          imported: !!imported,
         });
         lifts.set(key, lift);
       }
@@ -138,7 +148,17 @@ function byDay<T>(rows: T[], key: (t: T) => string, value: (t: T) => number) {
   return Array.from(sums.values());
 }
 export function context(data: ReviewData, from: string, to: string) {
-  const food = data.food.filter((r) => between(r.logged_at, from, to));
+  const marks = new Map(data.foodCoverage?.map((d) => [d.day, d.status]));
+  const logged = data.food.filter((r) => between(r.logged_at, from, to));
+  const food = logged.filter((r) => marks.get(r.logged_at) !== 'partial');
+  const dates = Array.from(new Set(logged.map((r) => r.logged_at)))
+    .sort()
+    .reverse();
+  const days = dates.map((day) => ({
+    day,
+    status: marks.get(day) ?? 'unconfirmed',
+    entries: logged.filter((r) => r.logged_at === day).length,
+  }));
   const calories = byDay(
     food,
     (r) => r.logged_at,
@@ -172,6 +192,9 @@ export function context(data: ReviewData, from: string, to: string) {
     ];
   });
   return {
+    days,
+    partialDays: days.filter((d) => d.status === 'partial').length,
+    unconfirmed: days.filter((d) => d.status === 'unconfirmed').length,
     foodDays: calories.length,
     calories: avg(calories),
     protein: avg(protein),
@@ -207,6 +230,46 @@ function compare(a: Sample[], b: Sample[]) {
   return matches.sort((a, b) => b.support - a.support || b.kg - a.kg)[0] ?? null;
 }
 
+// A changed load is a separate observation. Never pass it to the matched
+// rep trend, grades or volume prescriptions.
+function explainGap(old: Sample[], recent: Sample[], otherGym: boolean) {
+  const rated = recent.filter((s) => s.effort != null);
+  if (!rated.length)
+    return recent.some((s) => s.imported)
+      ? 'Imported sets count toward volume. No usable effort ratings came through. Rate one working set next time.'
+      : 'Tap how many reps you had left on one working set next time. Preset effort stays unconfirmed.';
+  if (!old.length)
+    return otherGym
+      ? 'Earlier sets were at a different gym. We keep those histories separate.'
+      : 'No earlier working sets here in the previous 28 days. Keep logging this lift.';
+  const prior = old.filter((s) => s.effort != null);
+  if (!prior.length) return 'Earlier sets have no confirmed effort. Keep rating a repeat set.';
+  const sameLoad = rated.some((s) => prior.some((p) => p.kg === s.kg));
+  if (!sameLoad) return 'The weight changed. We need the same load to compare reps directly.';
+  if (!rated.some((s) => prior.some((p) => p.kg === s.kg && Math.abs(p.effort! - s.effort!) <= 0.5)))
+    return 'Effort changed at this weight. Compare sets within half a rep in reserve.';
+  return 'Need two comparable sessions in each 28-day window.';
+}
+
+function heavierLift(previous: Sample[], recent: Sample[]) {
+  const best = previous.filter((p) => p.effort != null && !p.uncomfortable);
+  for (const p of recent.slice().sort((a, b) => b.day.localeCompare(a.day) || b.kg - a.kg)) {
+    if (p.effort == null || p.uncomfortable) continue;
+    const old = best
+      .filter((s) => s.count === p.count && s.effort === p.effort)
+      .sort((a, b) => b.kg - a.kg)[0];
+    if (old && p.kg > old.kg)
+      return {
+        from: old.kg,
+        to: p.kg,
+        count: p.count,
+        effort: p.effort,
+        percent: round((100 * (p.kg - old.kg)) / old.kg),
+      };
+  }
+  return null;
+}
+
 export function reviewTraining(data: ReviewData, end: string) {
   const start = shiftDay(end, -27);
   const prior = collect(data, shiftDay(start, -28), shiftDay(start, -1));
@@ -228,14 +291,35 @@ export function reviewTraining(data: ReviewData, end: string) {
     ratings.filter((f) => f.muscle_group === group && (f.workload != null || f.soreness_before != null));
   const strain = (group: string) =>
     feedback(group).filter((f) => f.soreness_before === 3 || f.workload === 3).length;
+  const weeks = weeksCovered(recent.sessions.map((s) => s.day));
   const ranks = Array.from(recent.lifts.values())
     .map((l) => {
-      const matched = compare(prior.lifts.get(l.key)?.samples ?? [], l.samples);
+      const old = prior.lifts.get(l.key)?.samples ?? [];
+      const matched = compare(old, l.samples);
+      const gap = matched
+        ? null
+        : explainGap(
+            old,
+            l.samples,
+            Array.from(prior.lifts.values()).some((p) => p.exercise === l.exercise && p.key !== l.key),
+          );
+      const milestone = heavierLift(old, l.samples);
+      const imported = [...old, ...l.samples].some((s) => s.imported);
       const flags = l.samples.filter((s) => s.uncomfortable).length;
       const signal = matched ? (matched.delta >= 0.5 ? 1 : matched.delta <= -0.5 ? -1 : 0) : null;
       const score = signal == null ? null : signal - Number(flags > 0) - Number(strain(l.group) >= 2);
       const grade = score == null ? '—' : score > 0 ? 'A' : score === 0 ? 'B' : 'C';
-      return { ...l, matched, flags, grade, score, recoveryFlags: strain(l.group) };
+      return {
+        ...l,
+        matched,
+        gap,
+        milestone,
+        imported,
+        flags,
+        grade,
+        score,
+        recoveryFlags: strain(l.group),
+      };
     })
     .sort((a, b) => (b.score ?? -99) - (a.score ?? -99));
   const muscles = Array.from(recent.volume)
@@ -249,7 +333,7 @@ export function reviewTraining(data: ReviewData, end: string) {
       const stressed = strain(group);
       const confidence = !paired.length
         ? 'Unmatched'
-        : paired.some((p) => p.support >= 4) && feedbackCount >= 3
+        : related.some((l) => !l.imported && (l.matched?.support ?? 0) >= 4) && feedbackCount >= 3
           ? 'Higher'
           : 'Limited';
       const caution = related.some((l) => l.flags > 0) || Array.from(discomfort).some((g) => g === group);
@@ -268,13 +352,15 @@ export function reviewTraining(data: ReviewData, end: string) {
                 !stressed &&
                 !recoveryGap &&
                 !lessSleep &&
+                current.phase !== 'cut' &&
+                !data.missing.includes('training phases') &&
                 Math.abs(weekly - previous) <= 1
               ? 1
               : 0;
       const advice = caution
         ? 'Review the logged discomfort before changing work.'
         : delta == null
-          ? 'Rate your effort on repeat lifts to build a comparison.'
+          ? (related[0]?.gap ?? 'No eligible loaded rep sets for this muscle yet.')
           : mixed
             ? 'Lifts disagree. Review them individually.'
             : change < 0
@@ -283,10 +369,16 @@ export function reviewTraining(data: ReviewData, end: string) {
                 ? 'If this muscle is a priority, test one extra weekly set.'
                 : delta >= 0.5
                   ? 'Reps improved. Keep your current volume.'
-                  : 'Hold steady. Review recovery and logging consistency.';
+                  : current.phase === 'cut'
+                    ? 'Hold steady during your cut. Review repeat lifts and recovery before adding work.'
+                    : lessSleep
+                      ? 'Your logged sleep fell. Review recovery before adding work.'
+                      : 'Hold steady. Review recovery and logging consistency.';
       return {
         group,
         weekly,
+        observedWeekly: round(count / weeks),
+        weeks,
         previous,
         delta,
         confidence,
@@ -304,7 +396,11 @@ export function reviewTraining(data: ReviewData, end: string) {
         Math.abs(b.change) - Math.abs(a.change) ||
         b.weekly - a.weekly,
     );
-  return { muscles, ranks, current, before, start, end };
+  const lead =
+    muscles.find((m) => m.caution || m.paired) ??
+    muscles.find((m) => ranks.some((l) => l.group === m.group)) ??
+    muscles[0];
+  return { muscles, ranks, current, before, start, end, lead, weeks };
 }
 
 /** Six non-overlapping training blocks. A favorable range is descriptive:

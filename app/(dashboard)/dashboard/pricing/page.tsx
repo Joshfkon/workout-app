@@ -102,7 +102,7 @@ function PricingContent() {
       <div className="text-center">
         <h1 className="text-large-title text-ink">Choose your plan</h1>
         <p className="text-ink-2 mt-2 max-w-xl mx-auto">
-          Unlock your full potential with HyperTrack. Choose the plan that fits your training goals.
+          Log unlimited workouts for free. Choose Pro for training plans, suggested weights and advanced analytics. Elite adds personalized AI coaching.
         </p>
       </div>
 

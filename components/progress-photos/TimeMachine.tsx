@@ -79,6 +79,8 @@ function Timeline({ user, photos, urls, unit }: Props) {
   const [inferred, setInferred] = useState<Record<string, View>>({});
   const [crops, setCrops] = useState<Record<string, Crop>>({});
   const [aligned, setAligned] = useState(false);
+  const [cover, setCover] = useState(0);
+  const [excluded, setExcluded] = useState<string[]>([]);
   const [index, setIndex] = useState(0);
   const [playing, setPlaying] = useState(false);
   const [message, setMessage] = useState('');
@@ -93,8 +95,8 @@ function Timeline({ user, photos, urls, unit }: Props) {
     return () => job.current?.abort();
   }, [key]);
   const available = useMemo(
-    () => (aligned ? ordered.filter((p) => crops[p.id]) : ordered),
-    [ordered, crops, aligned],
+    () => ordered.filter((p) => !excluded.includes(p.id) && (!aligned || crops[p.id])),
+    [ordered, crops, aligned, excluded],
   );
   const frames = useMemo(
     () => timeline(available, urls, { ...inferred, ...custom }, aligned ? crops : {}, mode),
@@ -163,8 +165,11 @@ function Timeline({ user, photos, urls, unit }: Props) {
         } else setMessage('Need two clear standing photos to align. Check the view labels.');
       } else {
         const { timelineMovie } = await import('@/lib/images/timelineMovie');
-        const blob = await timelineMovie(frames, controller.signal, (n) =>
-          setProgress('Rendering ' + n + ' / ' + frames.length),
+        const blob = await timelineMovie(
+          frames,
+          controller.signal,
+          (n) => setProgress('Rendering ' + n + ' / ' + frames.length),
+          cover,
         );
         if (controller.signal.aborted) return;
         await savePrivateFile(blob, 'HyperTrack-progress.' + (blob.type.includes('mp4') ? 'mp4' : 'webm'));
@@ -225,6 +230,19 @@ function Timeline({ user, photos, urls, unit }: Props) {
           </button>
         )}
       </div>
+      {excluded.length > 0 && (
+        <button
+          className="text-action min-h-[44px]"
+          disabled={!!progress}
+          onClick={() => {
+            setPlaying(false);
+            setIndex(0);
+            setExcluded([]);
+          }}
+        >
+          Restore {excluded.length} excluded {excluded.length === 1 ? 'photo' : 'photos'}
+        </button>
+      )}
       {progress && <p role="status">{progress}</p>}
       {message && <p role="status">{message}</p>}
       {!frame ? (
@@ -258,6 +276,13 @@ function Timeline({ user, photos, urls, unit }: Props) {
                   setIndex={setIndex}
                   setPlaying={setPlaying}
                   setMessage={setMessage}
+                />
+              )}
+              {cover > 0 && (
+                <div
+                  aria-hidden
+                  className="absolute inset-x-0 top-0"
+                  style={{ backgroundColor: '#164b4b', height: cover + '%' }}
                 />
               )}
             </div>
@@ -321,6 +346,44 @@ function Timeline({ user, photos, urls, unit }: Props) {
               {index + 1}/{frames.length}
             </span>
           </div>
+          <details className="rounded-xl bg-fill px-3">
+            <summary className="cursor-pointer py-3 font-semibold">
+              Edit selection &amp; privacy{cover > 0 ? ' · ' + cover + '% covered' : ''}
+            </summary>
+            <div className="space-y-2 pb-3">
+              {frame.photos.map((p) => (
+                <button
+                  key={p.id}
+                  disabled={playing || !!progress}
+                  className="block text-action min-h-[44px]"
+                  onClick={() => {
+                    setExcluded((prev) => [...prev, p.id]);
+                    setIndex(Math.max(0, index - 1));
+                    setMessage('');
+                  }}
+                >
+                  Leave out {p.view} · {frame.day}
+                </button>
+              ))}
+              <label className="block">
+                Cover the top of every frame · {cover}%
+                <input
+                  className="w-full min-h-[44px]"
+                  type="range"
+                  min={0}
+                  max={60}
+                  step={1}
+                  value={cover}
+                  disabled={!!progress}
+                  onChange={(e) => setCover(+e.target.value)}
+                />
+              </label>
+              <p className="text-caption text-ink-2">
+                This fixed cover also appears in the video. Check every photo before sharing. It does not
+                detect faces. Selections reset when you close this view.
+              </p>
+            </div>
+          </details>
           <h3 className="text-headline font-semibold capitalize">
             {frame.day} · {period?.phase ?? 'Progress'}
           </h3>
@@ -333,7 +396,7 @@ function Timeline({ user, photos, urls, unit }: Props) {
               {period.foodDays > 0 && (
                 <p>
                   {Math.round(period.calories!)} kcal · {Math.round(period.protein!)} g protein per logged
-                  day
+                  day · {period.partialDays} partial days excluded · {period.unconfirmed} unconfirmed
                 </p>
               )}
               <p className="text-caption text-ink-2">
@@ -370,9 +433,9 @@ function Timeline({ user, photos, urls, unit }: Props) {
             Export {frames.length} frames
           </Button>
           <p className="text-caption text-ink-2">
-            Use AI match and pick one view for the smoothest morph. Pause to see a real photo. Matching runs
-            on device. Your originals stay unchanged. Video includes dates and view labels. Keep the app
-            open during export.
+            Choose one pose for the smoothest morph. Playback blends photos. Pause for an original frame.
+            Matching runs on device. Your originals stay unchanged. Video includes dates and view labels.
+            Keep the app open during export.
           </p>
         </>
       )}

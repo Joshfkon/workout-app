@@ -31,13 +31,16 @@ async function decodeToDrawable(
   file: Blob
 ): Promise<{ source: CanvasImageSource; width: number; height: number; cleanup: () => void }> {
   if (typeof createImageBitmap === 'function') {
-    const bitmap = await createImageBitmap(file);
-    return {
-      source: bitmap,
-      width: bitmap.width,
-      height: bitmap.height,
-      cleanup: () => bitmap.close(),
-    };
+    // Some WebViews support HEIC in <img> before createImageBitmap.
+    const bitmap = await createImageBitmap(file).catch(() => null);
+    if (bitmap) {
+      return {
+        source: bitmap,
+        width: bitmap.width,
+        height: bitmap.height,
+        cleanup: () => bitmap.close(),
+      };
+    }
   }
   // Older WebViews: fall back to an <img> element.
   const url = URL.createObjectURL(file);

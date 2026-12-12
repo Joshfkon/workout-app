@@ -29,6 +29,7 @@ import {
   libraryForMatching,
 } from '@/services/hevyImport';
 import { undoImport } from '@/lib/import/undoImport';
+import { importedEffort, exportEffort } from '@/services/importedEffort';
 import { runHevyImport } from '@/lib/import/runHevyImport';
 import { ImportedVolumeSummary } from '@/components/import/ImportedVolumeSummary';
 import {
@@ -431,6 +432,7 @@ export function ImportExportSettings({ variant = 'settings', onDone }: ImportExp
           weight_kg: number;
           reps: number;
           rpe: number;
+          feedback:ReturnType<typeof importedEffort>;
           is_warmup: boolean;
           logged_at: string;
         }> = [];
@@ -455,6 +457,7 @@ export function ImportExportSettings({ variant = 'settings', onDone }: ImportExp
               weight_kg: Math.max(0, weightKg || 0),
               reps: set.reps,
               rpe: rpeValue,
+              feedback:importedEffort('strong',set.rpe),
               is_warmup: set.isWarmup || false,
               logged_at: date,
             });
@@ -573,7 +576,8 @@ export function ImportExportSettings({ variant = 'settings', onDone }: ImportExp
                 weight_kg,
                 is_warmup,
                 reps,
-                rpe
+                rpe,
+                feedback
               )
             )
           `)
@@ -591,7 +595,7 @@ export function ImportExportSettings({ variant = 'settings', onDone }: ImportExp
                 weight: log.weight_kg,
                 isWarmup: log.is_warmup,
                 reps: log.reps,
-                rpe: log.rpe,
+                rpe: exportEffort(log.feedback, log.rpe),
               })),
             })),
           }));

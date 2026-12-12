@@ -19,12 +19,12 @@ export async function loadReview(user: string, since: string, until: string): Pr
       return [];
     }
   }
-  const [raw, feedback, food, sleep, weights, measures, phases, gyms] = await Promise.all([
+  const [raw, feedback, food, sleep, weights, measures, phases, gyms, foodCoverage] = await Promise.all([
     readImportPages<ReviewSession & { completed_at: string }>(() =>
       db
         .from('workout_sessions')
         .select(
-          'id,completed_at,is_deload,duration_seconds,exercise_blocks(exercises(id,name,exercise_type,primary_muscle,secondary_muscles,is_bodyweight),set_logs(is_warmup,set_type,weight_kg,reps,location_id,feedback))',
+          'id,completed_at,is_deload,duration_seconds,exercise_blocks(id,target_sets,exercises(id,name,exercise_type,primary_muscle,secondary_muscles,is_bodyweight),set_logs(is_warmup,set_type,weight_kg,reps,location_id,feedback))',
         )
         .eq('user_id', user)
         .eq('state', 'completed')
@@ -43,6 +43,7 @@ export async function loadReview(user: string, since: string, until: string): Pr
     ),
     optional('training_phases', 'start_day,end_day,phase_type'),
     optional('gym_locations', 'id,name'),
+    optional('food_day_reviews', 'day,status', 'day'),
   ]);
   return {
     user,
@@ -50,6 +51,7 @@ export async function loadReview(user: string, since: string, until: string): Pr
     missing,
     feedback,
     food,
+    foodCoverage,
     sleep,
     weights,
     measures,

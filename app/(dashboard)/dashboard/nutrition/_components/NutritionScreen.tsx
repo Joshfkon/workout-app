@@ -23,6 +23,7 @@ import { Modal } from '@/components/ui/Modal';
 import { Card, CardHeader, CardTitle, CardContent, Button, PageSkeleton, SwipeableRow, ToastContainer, useToasts, EmptyState, ListGroup, ListRow } from '@/components/ui';
 import { Button as StyledButton } from '@/components/ui/Button';
 import { createUntypedClient } from '@/lib/supabase/client';
+import {LogCoverage} from '@/components/nutrition/LogCoverage';
 import { getLocalUserId } from '@/lib/supabase/authState';
 
 // The Add food sheet is this page's main action, so it is imported
@@ -2208,6 +2209,7 @@ function NutritionPageContent({ view }: { view: NutritionView }) {
             onEnterManually={() => setShowTargetsModal(true)}
           />
         )}
+        {!isDaySwitching && foodEntries.length>0 && <LogCoverage key={selectedDate} day={selectedDate}/>}
         {!isDaySwitching && stepAdjustment && (
           <p
             className="mt-2 px-1 text-subhead text-ink-2 tabular-nums"

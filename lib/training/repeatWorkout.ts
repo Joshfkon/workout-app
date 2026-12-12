@@ -99,7 +99,7 @@ export async function createRepeatSession(
       workout_session_id: session.id,
       exercise_id: exercise.exerciseId,
       order: index + 1,
-      target_sets: Math.max(exercise.sets.length, 3), // At least 3 sets
+      target_sets: Math.min(10, exercise.sets.length || 3), // Preserve short sessions and respect the block limit.
       target_rep_range: [repRangeMin, repRangeMax],
       target_rir: targetRir,
       target_weight_kg: weightEstimate.recommendedWeight,
@@ -110,7 +110,14 @@ export async function createRepeatSession(
   });
 
   const { error: blocksError } = await supabase.from('exercise_blocks').insert(exerciseBlocks);
-  if (blocksError) throw blocksError;
+  if (blocksError) {
+    // Roll back only the empty planned shell we just created on an explicit
+    // rejection. An uncertain network result may already have inserted rows.
+    if (blocksError.code && /^\d{5}$/.test(blocksError.code)){
+      await supabase.from('workout_sessions').delete().eq('id', session.id).eq('user_id',userId).eq('state','planned');
+    }
+    throw blocksError;
+  }
 
   return { sessionId: session.id };
 }

@@ -15,7 +15,7 @@ export const IMPORTED_VOLUME_WINDOW_WEEKS = 4;
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 export interface ImportedVolumeWindow {
-  /** Inclusive start of the window (ISO). */
+  /** Exclusive start of the window (ISO). */
   startIso: string;
   /** The last workout's completion time (ISO). */
   endIso: string;

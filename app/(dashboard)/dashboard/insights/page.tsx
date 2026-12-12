@@ -1,5 +1,5 @@
 'use client';
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import Link from 'next/link';
 import { IconCamera, IconPhoto, IconChevronRight } from '@tabler/icons-react';
 import { Button } from '@/components/ui';
@@ -10,14 +10,11 @@ import { useUserPreferences } from '@/hooks/useUserPreferences';
 import { useAuthUser } from '@/hooks/useAuthUser';
 import { useDocumentTitle } from '@/hooks/useDocumentTitle';
 import { getLocalDateString } from '@/lib/utils';
-import {
-  responseHistory,
-  reviewTraining,
-  shiftDay,
-  signed,
-  type ReviewData,
-} from '@/services/trainingReview';
-import { readTrial, saveTrial, trialWeek, type Trial } from '@/lib/training/trial';
+import { responseHistory, reviewTraining, signed, type ReviewData } from '@/services/trainingReview';
+import { useExperiment } from '@/hooks/useExperiment';
+import { ExperimentCard } from '@/components/insights/ExperimentCard';
+import { FoodCoverage } from '@/components/insights/FoodCoverage';
+import { trialStatus, type Trial } from '@/lib/training/trial';
 
 export default function Insights() {
   useDocumentTitle('Training review');
@@ -68,31 +65,27 @@ function Report({ data }: { data: ReviewData }) {
   const { preferences } = useUserPreferences();
   const unit = preferences.units;
   const [tab, setTab] = useState(0);
-  const [trial, setTrial] = useState<Trial | null>(null);
+  const journal = useExperiment(data.user);
+  const { trial } = journal;
   const [preview, setPreview] = useState<Muscle | null>(null);
   const [error, setError] = useState('');
   const [filter, setFilter] = useState('');
   const today = getLocalDateString();
   const r = useMemo(() => reviewTraining(data, today), [data, today]);
-  useEffect(() => {
-    setTrial(readTrial(data.user));
-  }, [data.user]);
-  const update = (value: Trial | null) => {
+  const update = async (value: Trial) => {
     try {
-      saveTrial(data.user, value);
-      setTrial(value);
+      await journal.save(value);
       setPreview(null);
       setError('');
     } catch {
-      setError('Device storage is unavailable. Your plan has not changed.');
+      setError('Could not start this experiment. Refresh the review and try again.');
     }
   };
-  const week = trial ? trialWeek(trial, today) : -1;
-  const end = trial ? shiftDay(trial.start, 27) : today;
-  const outcome =
-    trial && week < 0 ? reviewTraining(data, end).muscles.find((m) => m.group === trial.group) : null;
   const history = useMemo(() => responseHistory(data, today), [data, today]);
-  const lead = r.muscles.find((m) => m.caution || m.paired);
+  const lead = r.lead?.caution ? r.lead : (r.muscles.find((row) => row.group === trial?.group) ?? r.lead);
+  const guidance = trial && !lead?.caution ? trialStatus(trial, today) : lead?.advice;
+  const lift = lead ? r.ranks.find((l) => l.group === lead.group && l.milestone) : undefined;
+  const showWeight = (kg: number) => Number((kg * (unit === 'lb' ? 2.20462 : 1)).toFixed(1)) + ' ' + unit;
   const sleep =
     r.current.hours != null && r.before.hours != null && r.current.nights >= 7 && r.before.nights >= 7
       ? Math.round((r.current.hours - r.before.hours) * 60)
@@ -131,14 +124,35 @@ function Report({ data }: { data: ReviewData }) {
             </p>
             <h2 className="text-title font-bold">
               {lead
-                ? lead.group[0].toUpperCase() + lead.group.slice(1) + ' · ' + lead.weekly + ' sets/week'
+                ? lead.group[0].toUpperCase() +
+                  lead.group.slice(1) +
+                  ' · ' +
+                  lead.observedWeekly +
+                  ' sets/week'
                 : 'Build your baseline'}
             </h2>
             <p>
-              {lead?.advice ??
+              {guidance ??
                 'Repeat a lift at the same gym and log how many reps you had left. Comparisons need two matched sessions in each four-week window.'}
             </p>
-            {lead && (
+            {lead && r.weeks < 4 && (
+              <p className="text-subhead text-teal-100">
+                Based on {r.weeks} {r.weeks === 1 ? 'week' : 'weeks'} of logged training. The full 28-day
+                average is {lead.weekly} sets/week.
+              </p>
+            )}
+            {lift?.milestone && !lead?.caution && (
+              <p className="rounded-xl bg-white/10 p-3 text-subhead">
+                <strong>
+                  {lift.name} · +{lift.milestone.percent}% load
+                </strong>
+                <br />
+                {showWeight(lift.milestone.from)} → {showWeight(lift.milestone.to)} for{' '}
+                {lift.milestone.count} reps at {lift.milestone.effort} RIR. This is a load milestone,
+                separate from the rep trend.
+              </p>
+            )}
+            {lead && r.weeks === 4 && (
               <p className="text-subhead text-teal-100">
                 Previously {lead.previous} sets/week
                 {lead.delta === 0
@@ -146,6 +160,14 @@ function Report({ data }: { data: ReviewData }) {
                   : lead.delta != null
                     ? ' · ' + signed(lead.delta) + ' reps at matched effort'
                     : ''}
+              </p>
+            )}
+            {r.current.phase && (
+              <p className="text-caption text-teal-100">
+                Phase · {r.current.phase}
+                {r.current.weightDelta != null
+                  ? ' · Weight change ' + showWeight(r.current.weightDelta)
+                  : ''}
               </p>
             )}
             {sleep != null && (
@@ -160,6 +182,11 @@ function Report({ data }: { data: ReviewData }) {
                 {Math.round(r.current.protein!)} g protein over {r.current.foodDays} days
               </p>
             )}
+            <FoodCoverage
+              user={data.user}
+              stats={r.current}
+              unavailable={data.missing.includes('food day reviews')}
+            />
             {lead && (
               <Link
                 className="inline-flex items-center gap-2 text-teal-100 text-subhead font-semibold min-h-[44px]"
@@ -190,7 +217,11 @@ function Report({ data }: { data: ReviewData }) {
                           (sleep != null
                             ? ' Sleep changed by ' + signed(sleep) + ' minutes per night.'
                             : '') +
-                          ' What should I check before adjusting my next week?',
+                          ' The training review says “' +
+                          guidance +
+                          '” My current phase is ' +
+                          (r.current.phase ?? 'unspecified') +
+                          '. What should I check before adjusting my next week?',
                       }),
                     );
                   } catch {
@@ -213,45 +244,18 @@ function Report({ data }: { data: ReviewData }) {
               </p>
             )}
           </section>
-          {trial && (
-            <section className="rounded-card ring-1 ring-action p-4 space-y-2">
-              <h2 className="text-headline font-semibold capitalize">
-                {trial.group} trial · {week >= 0 ? 'Week ' + (week + 1) + '/4' : 'Review'}
-              </h2>
-              <p>
-                {trial.start} – {end} · {signed(trial.change)} set/week from {trial.weekly} ·{' '}
-                {Object.keys(trial.applied).length} weekly changes accepted
-              </p>
-              <p className="text-subhead text-ink-2">
-                {week >= 0
-                  ? 'Open a matching workout to confirm the change. This trial stays on this device.'
-                  : outcome
-                    ? 'Actual average ' +
-                      outcome.weekly +
-                      ' sets/week. ' +
-                      (outcome.delta != null
-                        ? signed(outcome.delta) + ' reps on comparable lifts. '
-                        : 'Insufficient matched sets. ') +
-                      outcome.stressed +
-                      ' recovery flags. ' +
-                      outcome.advice
-                    : 'No comparable records for this trial.'}
-              </p>
-              <button className="text-action min-h-[44px]" onClick={() => update(null)}>
-                {week >= 0 ? 'Stop trial' : 'Clear trial'}
-              </button>
-            </section>
-          )}
+          <ExperimentCard journal={journal} data={data} today={today} notify={setError} />
           <h2 className="text-title font-semibold">Muscle response</h2>
-          <p className="text-subhead text-ink-2">
-            Weekly sets include fractional credit for indirect work. Compare your last four weeks with the
-            four before. Performance is a proxy and cannot establish muscle gain.
-          </p>
           {!r.muscles.length && (
-            <Link className="block text-action" href="/dashboard/train">
+            <Link href="/dashboard/train" className="block text-action">
               Log a workout to get started →
             </Link>
           )}
+          <p className="text-caption text-ink-2">
+            Performance alone cannot establish muscle gain. Muscle totals compare two full 28-day windows,
+            including indirect sets. Missing weeks lower these averages. Changes apply only to workouts you
+            confirm.
+          </p>
           {r.muscles.map((m) => (
             <section key={m.group} className="rounded-card bg-card p-4 space-y-2">
               <div className="flex justify-between gap-2 items-center">
@@ -275,7 +279,9 @@ function Report({ data }: { data: ReviewData }) {
                   />
                 ))}
               </div>
-              <p className="text-subhead">{m.advice}</p>
+              <p className="text-subhead">
+                {trial && m.change && !m.caution ? 'Reassess after the current trial.' : m.advice}
+              </p>
               <p className="text-caption text-ink-2">
                 {m.paired} matched {m.paired === 1 ? 'lift' : 'lifts'} · {m.feedbackCount} recovery reports
                 · {m.stressed} high soreness or workload
@@ -292,7 +298,7 @@ function Report({ data }: { data: ReviewData }) {
                 >
                   View lifts
                 </button>
-                {!!m.change && !trial && (
+                {!!m.change && !trial && journal.ready && (
                   <button
                     className="min-h-[44px] font-semibold text-action"
                     onClick={() => setPreview(preview === m ? null : m)}
@@ -301,16 +307,23 @@ function Report({ data }: { data: ReviewData }) {
                   </button>
                 )}
               </div>
-              {preview === m && (
+              {preview === m && !trial && (
                 <div className="rounded-xl bg-fill p-3 space-y-3">
                   <p>
                     Try {Math.round((m.weekly + m.change) * 10) / 10} sets/week for four weeks. Confirm one
                     change per week during training. Keep other variables steady. Saving this trial replaces
                     no planned workouts.
                   </p>
+                  {journal.local && (
+                    <p className="text-caption">
+                      Account sync unavailable. This trial stays on this device.
+                    </p>
+                  )}
                   <Button
+                    disabled={!journal.ready}
                     onClick={() =>
-                      update({
+                      void update({
+                        reason: m.advice,
                         start: today,
                         weekly: m.weekly,
                         change: m.change,
@@ -377,9 +390,10 @@ function Report({ data }: { data: ReviewData }) {
                         ' · ' +
                         l.matched.rir +
                         ' RIR'
-                      : 'Need two matched sessions per window'}
+                      : l.gap}
                   </p>
                   <p className="text-caption text-ink-2">
+                    {l.imported ? 'Includes imported history. Only supplied ratings in range count. ' : ''}
                     {l.flags} discomfort logs · {l.recoveryFlags} muscle recovery flags
                   </p>
                 </div>

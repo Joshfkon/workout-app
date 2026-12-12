@@ -26,6 +26,7 @@
 
 import { findNameMatches, singularize } from './exerciseNameMatch';
 import { HEVY_ALIAS_SOURCE } from './hevyAliases';
+import { importedEffort } from './importedEffort';
 
 // ============================================
 // TYPES
@@ -417,6 +418,7 @@ function round2(n: number): number {
 // ============================================
 
 export interface ImportedSetLog {
+  feedback: ReturnType<typeof importedEffort>;
   weight_kg: number;
   reps: number;
   rpe: number;
@@ -468,6 +470,7 @@ export function hevySetToSetLog(set: ParsedHevySet): ImportedSetLog | null {
     weight_kg: Math.max(0, set.weightKg),
     reps,
     rpe,
+    feedback: importedEffort('hevy', set.rpe, set.setType === 'failure'),
     is_warmup: set.setType === 'warmup',
     set_type: set.setType === 'warmup' ? 'warmup' : set.setType === 'dropset' ? 'dropset' : 'normal',
     note: noteParts.length ? noteParts.join(' · ') : null,
