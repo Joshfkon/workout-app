@@ -40,6 +40,7 @@ async function openModalAndShare(user: ReturnType<typeof userEvent.setup>) {
 
 describe('ShareWorkoutText', () => {
   beforeEach(() => {
+    localStorage.removeItem('hypertrack:workoutShareFormat');
     jest.clearAllMocks();
     mockIsNativePlatform.mockReturnValue(false);
     // jsdom has neither navigator.share nor navigator.clipboard by default.
@@ -126,6 +127,31 @@ describe('ShareWorkoutText', () => {
     await openModalAndShare(user);
 
     expect(clipboardWrite).not.toHaveBeenCalled();
+  });
+
+  it('shares the selected muscle preview and remembers it for the next workout', async () => {
+    const user = userEvent.setup();
+    const webShare = jest.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'share', { value: webShare, configurable: true });
+    const workout = { ...input, exercises: [{ ...input.exercises[0], secondaryMuscles: ['triceps'] }] };
+    const { unmount } = render(<ShareWorkoutText input={workout} />);
+    await user.click(screen.getByRole('button', { name: 'Copy summary' }));
+    await user.click(screen.getByRole('radio', { name: 'Muscle groups' }));
+    expect(screen.queryByText(/Bench Press/)).not.toBeInTheDocument();
+    expect(screen.getByText(/🟩🟪\s+Chest · 2 sets 🏆/)).toBeInTheDocument();
+    expect(screen.queryByText(/Triceps/)).not.toBeInTheDocument();
+    await user.click(screen.getByRole('switch', { name: 'Include indirect sets' }));
+    const preview = screen.getByText(/Triceps · 1 set/).textContent;
+    await user.click(screen.getByRole('button', { name: 'Share' }));
+    expect(webShare).toHaveBeenCalledWith({ text: preview });
+    unmount();
+    render(<ShareWorkoutText input={workout} />);
+    await user.click(screen.getByRole('button', { name: 'Copy summary' }));
+    expect(screen.getByRole('radio', { name: 'Muscle groups' })).toBeChecked();
+    expect(screen.getByText(/Triceps · 1 set/).textContent).toBe(preview);
+    await user.click(screen.getByRole('radio', { name: 'Exercises' }));
+    expect(screen.getByText(/Bench Press/)).toBeInTheDocument();
+    expect(screen.getByRole('switch', { name: 'Cryptic mode' })).not.toBeChecked();
   });
 
   it('switches the preview to cryptic mode', async () => {
