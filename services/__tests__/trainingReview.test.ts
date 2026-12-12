@@ -9,8 +9,98 @@ import {
 } from '../trainingReview';
 import { fitSession } from '../sessionBudget';
 import { trialWeek } from '@/lib/training/trial';
+import { adherence } from '@/lib/training/adherence';
+import { importedEffort, readImportedEffort, exportEffort } from '../importedEffort';
 
 const end = '2026-12-10';
+test('missing and inferred import ratings never become reported RPE during export or comparison', () => {
+  for (const v of [
+    importedEffort('hevy'),
+    importedEffort('hevy', undefined, true),
+    importedEffort('strong', 12),
+  ]) {
+    expect(exportEffort(v, 7)).toBeUndefined();
+    expect(readImportedEffort(v)?.rir).toBeNull();
+  }
+  expect(exportEffort(null, 7)).toBe(7);
+  expect(exportEffort(importedEffort('strong', 5), 7)).toBe(5);
+  expect(readImportedEffort(importedEffort('strong', 5))?.rir).toBeNull();
+  expect(readImportedEffort(importedEffort('hevy', 8.5))?.rir).toBe(1.5);
+});
+test('imported effort supports a limited comparison, never a volume increase on its own', () => {
+  const h = history();
+  for (const rpe of [8, undefined]) {
+    for (const s of h.sessions)
+      for (const set of s.exercise_blocks[0].set_logs)
+        set.feedback = importedEffort('hevy', rpe) as unknown as typeof set.feedback;
+    const r = reviewTraining(h, end);
+    expect(r.lead).toMatchObject({ weekly: 3, change: 0, confidence: rpe ? 'Limited' : 'Unmatched' });
+    if (!rpe) expect(r.ranks[0].gap).toContain('Imported sets');
+  }
+});
+test('progressing to heavier loads is distinct from improving reps', () => {
+  const h = history();
+  for (const s of h.sessions.slice(0, 4))
+    for (const set of s.exercise_blocks[0].set_logs) set.weight_kg = 52.5;
+  expect(reviewTraining(h, end).ranks[0]).toMatchObject({
+    matched: null,
+    milestone: { from: 50, to: 52.5, count: 8, percent: 5 },
+  });
+  h.sessions
+    .slice(0, 4)
+    .forEach((s) => s.exercise_blocks[0].set_logs.forEach((set) => (set.location_id = 'away')));
+  expect(reviewTraining(h, end).ranks[0]).toMatchObject({
+    matched: null,
+    milestone: null,
+    gap: expect.stringContaining('different gym'),
+  });
+});
+test('observed weeks, cuts and missing phase data qualify volume recommendations', () => {
+  const h = history();
+  h.phases = [{ start_day: shiftDay(end, -27), end_day: null, phase_type: 'cut' }];
+  expect(reviewTraining(h, end).lead?.change).toBe(0);
+  h.phases = [];
+  h.missing = ['training phases'];
+  expect(reviewTraining(h, end).lead?.change).toBe(0);
+  h.sessions = h.sessions.slice(0, 2);
+  expect(reviewTraining(h, end).lead).toMatchObject({ weekly: 1.5, observedWeekly: 3, weeks: 2 });
+});
+test('only explicitly partial days are left out of nutrition averages', () => {
+  const h = history();
+  h.food = Array.from({ length: 7 }, (_, i) => ({
+    logged_at: shiftDay(end, -i),
+    calories: i ? 2400 : 300,
+    protein: i ? 120 : 10,
+  }));
+  h.foodCoverage = [
+    { day: end, status: 'partial' },
+    { day: shiftDay(end, -1), status: 'complete' },
+  ];
+  expect(context(h, shiftDay(end, -6), end)).toMatchObject({
+    unconfirmed: 5,
+    partialDays: 1,
+    foodDays: 6,
+    calories: 2400,
+    protein: 120,
+  });
+});
+test('accepting an adjustment differs from finishing it and editing history changes adherence', () => {
+  const h = history();
+  const b = h.sessions[0].exercise_blocks[0];
+  b.id = 'block';
+  b.target_sets = 3;
+  const t = {
+    group: 'chest',
+    change: 1,
+    weekly: 2,
+    start: end,
+    applied: { 0: '0', 1: 'unknown' },
+    targets: { 0: { block: 'block', before: 2, sets: 3 } },
+  };
+  expect(adherence(t, h.sessions)).toEqual({ accepted: 2, completed: 1, changed: 0, unknown: 1 });
+  b.set_logs[0].is_warmup = true;
+  expect(adherence(t, h.sessions)).toEqual({ accepted: 2, completed: 0, changed: 1, unknown: 1 });
+});
 function history(gain = 0): ReviewData {
   const sessions: ReviewSession[] = Array.from({ length: 8 }, (_, i) => ({
     day: shiftDay(end, -i * 7),

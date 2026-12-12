@@ -88,12 +88,11 @@ export default async function Home({
         {/* Hero content */}
         <div className="text-center max-w-2xl animate-fade-in">
           <h1 className="text-4xl sm:text-5xl md:text-6xl font-bold text-ink mb-6 tracking-tight">
-            Train <span className="text-transparent bg-clip-text bg-action ">Smarter</span>,
-            <br />Grow Faster
+            Keep your <span className="text-transparent bg-clip-text bg-action ">routine.</span>
+            <br />Know what to change.
           </h1>
           <p className="text-lg sm:text-xl text-ink-2 mb-10 leading-relaxed px-2">
-            Science-based hypertrophy training with AI coaching and nutrition tracking.
-            Track volume, manage fatigue, hit your macros, and optimize your gains.
+            Bring your Hevy or Strong workouts, or start fresh. Track your sets, see what changed and review your training alongside nutrition and recovery.
           </p>
         </div>
 

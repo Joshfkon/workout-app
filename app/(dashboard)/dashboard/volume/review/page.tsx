@@ -287,11 +287,12 @@ export default function MesocycleReviewPage() {
         <Card className="p-4 text-center">
           <h3 className="font-semibold text-ink mb-2">Ready for your next training block?</h3>
           <p className="text-body text-ink-2 mb-4">
-            Apply these volume adjustments to optimize your next training block.
+            These suggestions cover the next block. Check your current weekly experiment before changing targets for the same muscle.
           </p>
-          <button className="px-6 min-h-[44px] bg-action hover:brightness-110 text-on-action font-semibold rounded-button transition-colors">
-            Apply suggestions to next meso
-          </button>
+          <div className="flex flex-wrap justify-center gap-3">
+            <Link href="/dashboard/insights" className="inline-flex items-center min-h-[44px] font-semibold text-action">Check weekly review</Link>
+            <Link href="/dashboard/mesocycle/new" className="inline-flex items-center px-5 min-h-[44px] bg-action text-on-action font-semibold rounded-button">Plan next block</Link>
+          </div>
         </Card>
       </div>
 

@@ -115,7 +115,7 @@ export function RepeatWorkoutSheet({ isOpen, onClose, workouts, loading = false 
     >
       <div className="space-y-3" data-testid="repeat-workout-sheet">
         <p className="text-subhead text-ink-2">
-          Same exercises as a previous session — targets and weights are re-estimated from your recent performance.
+          Same exercises as a previous session. Working set counts carry over up to 10 per exercise. Weights and rep ranges are re-estimated.
         </p>
         {error && (
           <p role="alert" className="text-subhead text-status-warn">

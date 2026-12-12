@@ -73,7 +73,7 @@ export function MonthlyReport({ data, unit }: { data: ReviewData; unit: 'lb' | '
     stat.foodDays +
     ' food log days and ' +
     stat.nights +
-    ' nights. Missing days excluded.';
+    ' nights. '+stat.partialDays+' partial days excluded. '+stat.unconfirmed+' unconfirmed days included.';
   const progress = [
     ...(stat.weightDelta == null
       ? []

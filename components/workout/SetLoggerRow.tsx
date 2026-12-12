@@ -913,6 +913,7 @@ export function SetLoggerRow({
                 BEGINNER_EFFORT_CHOICES.find((c) => c.rir === beginnerEffortChoiceFor(targetRir))?.label ?? 'Just right'
               }”) so logging is one tap. If the set felt harder or easier, tap that answer first.`
             : `Preset to your target (${RIR_CHIP_TEXT[clampToChip(targetRir)]}) so logging is one tap. Tap another if the set felt different.`}
+          {setNumber === 1 && !isDurationBased && ' Tap your rating to confirm it for comparisons, even if it matches the preset.'}
         </p>
       )}
       <div

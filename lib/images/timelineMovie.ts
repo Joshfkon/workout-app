@@ -5,6 +5,7 @@ export async function timelineMovie(
   frames: TimelineFrame[],
   signal: AbortSignal,
   onFrame: (n: number) => void,
+  coverPercent = 0,
 ) {
   const canvas = document.createElement('canvas');
   const ctx = canvas.getContext('2d')!;
@@ -31,6 +32,10 @@ export async function timelineMovie(
         const frame = frames[index],
           h = canvas.height - footer,
           w = h * 0.75;
+        if (coverPercent > 0) {
+          ctx.fillStyle = '#164b4b';
+          ctx.fillRect(0, 0, canvas.width, Math.ceil((h * coverPercent) / 100));
+        }
         ctx.fillStyle = '#090e15';
         ctx.fillRect(0, h, canvas.width, footer);
         ctx.fillStyle = '#94efe1';

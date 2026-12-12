@@ -762,6 +762,16 @@ export default function OnboardingBodyCompPage() {
         </p>
       </div>
 
+      {!foodFocus && <div className="rounded-card bg-card p-4 space-y-2 max-w-lg mx-auto">
+        <h2 className="text-headline font-semibold">Ready to train?</h2>
+        <p className="text-subhead text-ink-2">Start with your log, or continue below for a personalized plan and nutrition targets. You can finish setup later.</p>
+        <div className="flex flex-col gap-2">
+          <Button onClick={()=>router.push('/onboarding/import?entry=first')}>Import Hevy or Strong</Button>
+          <Button variant="secondary" onClick={()=>router.push('/dashboard/workout/quick')}>Start a blank workout</Button>
+          <button type="button" className="text-action font-semibold min-h-[44px]" onClick={()=>document.querySelector('[data-testid="onboarding-units"]')?.scrollIntoView({block:'start'})}>Set up my plan ↓</button>
+        </div>
+      </div>}
+
       {/* Units and text size, once a screen of their own (UX round 23:
           "Setup is too long, many screens"). Text size stays on the very
           first screen so everything after it is readable. */}

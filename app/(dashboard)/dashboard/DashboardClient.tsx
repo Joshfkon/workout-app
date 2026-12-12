@@ -1750,6 +1750,12 @@ export function DashboardClient({ initialData }: DashboardClientProps) {
           row below the logging chips instead. */}
       {!foodFocus && !foodOnly && !heroOffersWorkoutStart(heroVariant) && <HomeStartWorkout userId={userId} />}
 
+      {!foodOnly && heroWorkout?.state==='in_progress' && (
+        <button type="button" className="text-action text-subhead font-semibold min-h-[44px]" onClick={()=>router.push('/dashboard/workout/'+heroWorkout.id+'#adjust-time')}>
+          Short on time? Preview a shorter session →
+        </button>
+      )}
+      {!foodFocus && !foodOnly && userId && <ReviewNudge user={userId} />}
       {/* No active block: the builder one tap from Home. The no-plan hero
           already offers "Build a program", and the food-focused row carries
           its own link, so neither repeats it. */}
@@ -1805,7 +1811,7 @@ export function DashboardClient({ initialData }: DashboardClientProps) {
 
       {/* 3. At most one nudge */}
       {nudgeCard}
-      {!foodOnly && userId && <ReviewNudge user={userId} />}
+      {foodFocus && !foodOnly && userId && <ReviewNudge user={userId} />}
       <HealthSources topics={['training','nutrition','recovery']} />
 
       {/* Food-only users (hooks/useTrackingFocus) get no workout entry at

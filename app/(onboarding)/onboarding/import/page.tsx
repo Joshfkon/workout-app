@@ -19,12 +19,14 @@ function ImportContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const sessionId = searchParams.get('session');
+  const early=searchParams.get('entry')==='first';
   const [finishing, setFinishing] = useState(false);
 
   // Importing history is a finished setup, like skipping the test.
   const finish = async () => {
     if (finishing) return;
     setFinishing(true);
+    if(early){router.push('/dashboard');return;}
     try {
       const supabase = createUntypedClient();
       const {
@@ -39,7 +41,7 @@ function ImportContent() {
 
   return (
     <div className="space-y-6 animate-fade-in">
-      <OnboardingSteps current="strength" />
+      {early?<h1 className="text-title font-semibold">Bring your training history</h1>:<OnboardingSteps current="strength" />}
       <ImportExportSettings variant="onboarding" onDone={finish} />
       <Button
         variant="ghost"
@@ -50,7 +52,7 @@ function ImportContent() {
         }
         data-testid="import-back"
       >
-        Back to the strength test
+        {early?'Back to setup':'Back to the strength test'}
       </Button>
     </div>
   );

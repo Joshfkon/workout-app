@@ -20,6 +20,7 @@ import { WeeklySetsCard, weeklySetsDigest } from '@/components/dashboard/home/We
 import { findCrowdedMuscles, type CrowdedMuscles } from '@/app/(dashboard)/dashboard/_lib/sessionCrowding';
 import { averageWeeklyStats, importedVolumeWindow, weeksCovered } from '@/lib/import/importedVolume';
 
+import {AfterImport} from './AfterImport';
 interface ImportedVolumeSummaryProps {
   /** Shown in the heading, e.g. "Hevy". */
   sourceName: string;
@@ -30,7 +31,7 @@ interface ImportedVolumeSummaryProps {
 type State =
   | { status: 'loading' }
   | { status: 'empty' }
-  | { status: 'ready'; rows: VolumeRow[]; weeks: number; crowded: CrowdedMuscles };
+  | { status: 'ready';user:string;sessions:number; rows: VolumeRow[]; weeks: number; crowded: CrowdedMuscles };
 
 export function ImportedVolumeSummary({ sourceName, newExercises = 0 }: ImportedVolumeSummaryProps) {
   const [state, setState] = useState<State>({ status: 'loading' });
@@ -68,7 +69,7 @@ export function ImportedVolumeSummary({ sourceName, newExercises = 0 }: Imported
           )
           .eq('workout_sessions.user_id', user.id)
           .eq('workout_sessions.state', 'completed')
-          .gte('workout_sessions.completed_at', window.startIso)
+          .gt('workout_sessions.completed_at', window.startIso)
           .lte('workout_sessions.completed_at', window.endIso);
 
         const blocks = ((data ?? []) as unknown[]) as (WeeklyVolumeBlockRow & {
@@ -86,7 +87,7 @@ export function ImportedVolumeSummary({ sourceName, newExercises = 0 }: Imported
         // Judged per real workout, before averaging: a 20-set chest day is
         // crowded however the weeks average out.
         const crowded = findCrowdedMuscles(blocks, (b) => b.workout_sessions?.id);
-        if (!cancelled) setState({ status: 'ready', rows, weeks, crowded });
+        if (!cancelled) setState({ status: 'ready', rows, weeks, crowded,user:user.id,sessions:new Set(blocks.map(b=>b.workout_sessions?.id).filter(Boolean)).size });
       } catch (err) {
         console.error('[ImportedVolumeSummary] failed:', err);
         if (!cancelled) setState({ status: 'empty' });
@@ -110,10 +111,9 @@ export function ImportedVolumeSummary({ sourceName, newExercises = 0 }: Imported
   return (
     <div className="space-y-2" data-testid="imported-volume-summary">
       <div>
-        <h3 className="text-headline font-semibold text-ink">Your training in {sourceName}, per muscle</h3>
+        <h3 className="text-headline font-semibold text-ink">After importing {sourceName} · {state.sessions} recent workouts</h3>
         <p className="text-subhead text-ink-2">
-          An average week from {weeksLabel}, against each muscle&apos;s range: the minimum that grows it (MEV) to
-          the most you can recover from (MRV). {weeklySetsDigest(state.rows)}.
+          Average weekly sets over {weeksLabel}, including existing sessions. These ranges are estimates. {weeklySetsDigest(state.rows)}.
         </p>
         {newExercises > 0 && (
           <p className="text-caption text-ink-3 mt-1">
@@ -122,6 +122,7 @@ export function ImportedVolumeSummary({ sourceName, newExercises = 0 }: Imported
           </p>
         )}
       </div>
+      <AfterImport user={state.user}/>
       <WeeklySetsCard
         rows={state.rows}
         title={`Average week, ${weeksLabel}`}

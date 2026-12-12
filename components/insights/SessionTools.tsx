@@ -6,7 +6,8 @@ import { Button, Modal } from '@/components/ui';
 import { fitSession, type BudgetBlock } from '@/services/sessionBudget';
 import { perSetGroupCredits } from '@/services/shared/volumeCredit';
 import { getLocalDateString } from '@/lib/utils';
-import { readTrial, saveTrial, trialWeek, type Trial } from '@/lib/training/trial';
+import { useExperiment } from '@/hooks/useExperiment';
+import { trialWeek } from '@/lib/training/trial';
 import { shiftDay } from '@/services/trainingReview';
 
 type Block = {
@@ -34,14 +35,22 @@ export function SessionTools({ blocks, done, skipped, user, session, deload, res
   const [minutes, setMinutes] = useState(20);
   const [priority, setPriority] = useState('');
   const [carry, setCarry] = useState<Carry[]>([]);
-  const [trial, setTrial] = useState<Trial | null>(null);
+  const { trial, ready, save: commit } = useExperiment(user);
   const [save, setSave] = useState(false);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
   const key = 'hypertrack.deferred.v1.' + user;
   const day = getLocalDateString();
   useEffect(() => {
-    setTrial(readTrial(user));
+    if (window.location.hash !== '#adjust-time') return;
+    setOpen(true);
+    window.history.replaceState(
+      window.history.state,
+      '',
+      window.location.pathname + window.location.search,
+    );
+  }, [session]);
+  useEffect(() => {
     try {
       setCarry(
         JSON.parse(localStorage.getItem(key) ?? '[]').filter((c: Carry) => c.expires >= day && c.sets > 0),
@@ -81,10 +90,16 @@ export function SessionTools({ blocks, done, skipped, user, session, deload, res
         b.target + delta <= 10,
     );
   const match =
-    trial && week >= 0 && !trial.applied[week] && !deload
+    ready && trial && week >= 0 && !trial.applied[week] && !deload
       ? candidate(trial.group, trial.change)
       : undefined;
-  const roll = !deload && carry.find((c) => c.session !== session && candidate(c.group, 1));
+  const roll =
+    ready &&
+    !deload &&
+    carry.find(
+      (c) =>
+        c.session !== session && !(trial && week >= 0 && trial.group === c.group) && candidate(c.group, 1),
+    );
   const extra = roll ? candidate(roll.group, 1) : undefined;
   function store(items: Carry[]) {
     const kept = items.filter((c) => c.sets > 0);
@@ -140,15 +155,36 @@ export function SessionTools({ blocks, done, skipped, user, session, deload, res
           variant="secondary"
           onClick={() =>
             void perform(async () => {
-              if ((await resize(match.id, match.target + trial.change)) === false) throw Error();
-              const updated = { ...trial, applied: { ...trial.applied, [week]: session } };
-              setTrial(updated);
-              saveTrial(user, updated);
+              // Reserve the weekly slot before mutating the session. A stale
+              // revision must fail before it can resize another block.
+              const sets = match.target + trial.change;
+              const updated = {
+                ...trial,
+                applied: { ...trial.applied, [week]: session },
+                targets: { ...trial.targets, [week]: { block: match.id, before: match.target, sets } },
+              };
+              const reserved = await commit(updated).catch(() => null);
+              if (!reserved) {
+                setMessage(
+                  'Could not confirm this week. Reconnect and check for changes on another device.',
+                );
+                return;
+              }
+              if ((await resize(match.id, sets).catch(() => false)) === false) {
+                await commit(trial, undefined, reserved);
+                throw Error();
+              }
+              setMessage('Target updated. Your review will check the sets you finish.');
             })
           }
         >
           Trial · {match.name} {match.target} → {match.target + trial.change} sets
         </Button>
+      )}
+      {trial && match && (
+        <p className="text-caption text-ink-2">
+          Week {week + 1} of 4 · Optional for this session. {trial.reason}
+        </p>
       )}
       {!match && roll && extra && (
         <div className="flex gap-2 items-center">
@@ -182,8 +218,8 @@ export function SessionTools({ blocks, done, skipped, user, session, deload, res
         }}
       >
         <div className="space-y-4">
-          <div className="flex justify-between">
-            {[10, 15, 20, 30, 45].map((t) => (
+          <div className="flex flex-wrap gap-1 justify-between">
+            {[10, 15, 20, 30, 35, 45].map((t) => (
               <button
                 key={t}
                 className={
@@ -219,6 +255,12 @@ export function SessionTools({ blocks, done, skipped, user, session, deload, res
           {result.seconds > minutes * 60 && (
             <p className="text-status-warn">
               Protected sets exceed this budget. Choose more time or finish early.
+            </p>
+          )}
+          {trial && week >= 0 && result.changes.some((c) => c.group === trial.group) && (
+            <p className="text-status-warn">
+              This removes work from your {trial.group} experiment. Prioritize it above or keep the original
+              session.
             </p>
           )}
           {result.plan.map((b) => (
