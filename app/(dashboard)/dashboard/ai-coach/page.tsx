@@ -1,4 +1,5 @@
 'use client';
+import { HealthSources } from '@/components/learn/HealthSources';
 
 import { useState, useEffect, useRef } from 'react';
 import { Button, Card, CardContent, PageHeader } from '@/components/ui';
@@ -152,6 +153,7 @@ export default function AICoachPage() {
         }
       />
 
+      <HealthSources topics={['training','nutrition','recovery','body','pressure']} />
       {/* Context Panel */}
       {showContext && context && (
         <Card>

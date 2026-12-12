@@ -1,4 +1,5 @@
 'use client';
+import { HealthSources } from '@/components/learn/HealthSources';
 
 import { useDocumentTitle } from '@/hooks/useDocumentTitle';
 
@@ -292,9 +293,10 @@ export default function VolumeProfilePage() {
       {/* Header */}
       <div className="mb-6">
         <h1 className="text-large-title text-ink mb-2">Your volume tolerance</h1>
+        <HealthSources topics={['training','recovery']} />
         <p className="text-ink-2">
           {confidenceSummary.mesocycles === 0
-            ? 'Using research-based defaults. Train for 3+ weeks to personalize.'
+            ? 'Using estimated ranges. Compare them with your recent performance and recovery.'
             : `Based on ${confidenceSummary.mesocycles} mesocycle${confidenceSummary.mesocycles > 1 ? 's' : ''} of data`}
         </p>
       </div>

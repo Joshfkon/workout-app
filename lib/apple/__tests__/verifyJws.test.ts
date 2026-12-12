@@ -19,7 +19,10 @@ import {
  * production trusts only Apple Root CA - G3.
  */
 const dir = mkdtempSync(path.join(tmpdir(), 'apple-jws-'));
-const EXT = `[ca]
+const EXT = `[req]
+distinguished_name=dn
+[dn]
+[ca]
 basicConstraints=critical,CA:TRUE
 keyUsage=critical,keyCertSign,cRLSign
 subjectKeyIdentifier=hash

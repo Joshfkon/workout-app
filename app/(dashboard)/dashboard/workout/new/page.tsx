@@ -1,6 +1,7 @@
 'use client';
 
 import { useDocumentTitle } from '@/hooks/useDocumentTitle';
+import { IconStarFilled } from '@tabler/icons-react';
 
 import React, { useState, useEffect, Suspense, useMemo } from 'react';
 import Link from 'next/link';
@@ -2068,7 +2069,7 @@ function NewWorkoutContent() {
                                 <span className="text-ink">{exercise.name}</span>
                                 {isFrequent && (
                                   <span className="text-caption text-status-warn" title={`Used ${usageCount} times recently`}>
-                                    ★
+                                    <IconStarFilled size={14} aria-hidden="true" />
                                   </span>
                                 )}
                               </div>

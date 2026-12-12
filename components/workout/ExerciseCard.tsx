@@ -58,7 +58,7 @@ import { lightHaptic } from '@/lib/integrations/notifications';
 // setLogTiming: TEMPORARY latency instrumentation (docs/SET_LOGGING_LATENCY_DIAGNOSIS.md)
 import { beginSetTiming } from '@/lib/debug/setLogTiming';
 import { Input } from '@/components/ui';
-import { IconActivity, IconAlertTriangle, IconBarbell, IconBone, IconBook, IconCheck, IconChevronDown, IconCloudPause, IconGripVertical, IconInfoCircle } from '@tabler/icons-react';
+import { IconActivity, IconAlertTriangle, IconBarbell, IconBone, IconBook, IconCheck, IconChevronDown, IconCloudPause, IconGripVertical, IconInfoCircle, IconStarFilled } from '@tabler/icons-react';
 import { RowOverflowMenu, type RowMenuItem } from './RowOverflowMenu';
 import { StabilizerWarningBanner, type StabilizerWarningView } from './StabilizerWarningBanner';
 import { InlineRestTimerBar } from './InlineRestTimerBar';
@@ -2370,13 +2370,16 @@ export const ExerciseCard = memo(function ExerciseCard({
       // What the strip expected for this set (predict, then score). Only a
       // normal set carries it; the score compares at the predicted load.
       const prediction = data.setType === 'normal' ? activePredictionRef.current : null;
+      const feedback = data.rirExplicitlySelected || data.feedback.rirSource === 'sensor'
+        ? data.feedback
+        : { ...data.feedback, rirSource: 'target' as const };
       await onSetComplete({
         weightKg: data.weightKg,
         reps: data.reps,
         rpe: data.rpe,
         note: data.note,
         setType: data.setType,
-        feedback: prediction ? { ...data.feedback, prediction } : data.feedback,
+        feedback: prediction ? { ...feedback, prediction } : feedback,
         bodyweightData: data.bodyweightData,
       });
     } catch (error) {
@@ -5959,7 +5962,7 @@ export const ExerciseCard = memo(function ExerciseCard({
                               </p>
                               {isFrequent && (
                                 <span className="text-caption text-status-warn" title={`Used ${usageCount} times recently`}>
-                                  ★
+                                  <IconStarFilled size={14} aria-hidden="true" />
                                 </span>
                               )}
                               {altInjuryRisk.isRisky && (

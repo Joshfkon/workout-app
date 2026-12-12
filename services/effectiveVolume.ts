@@ -17,13 +17,10 @@ import type { RepsInTank, SetFeedback } from '@/types/schema';
 /**
  * Stimulus-effectiveness weight per reported RIR.
  *
- * Rationale: hypertrophy stimulus is dominated by the last ~5 reps before
- * failure ("stimulating reps"), so per-set effectiveness drops off sharply
- * beyond ~2 RIR. Sets at 0-2 RIR count fully; a set left at 3 RIR retains
- * partial stimulus; a 4+ RIR "cruise" set is mostly non-stimulative. The
- * weights at 3-4 RIR are deliberately NONZERO because self-reported RIR
- * error is typically ±1-2 reps — a set logged "4+" may truly have been a
- * 2 or 3 RIR set, so discounting it to zero would throw away real stimulus.
+ * These are bookkeeping estimates, not measured fractions of muscle growth.
+ * Reported proximity to failure can inform comparisons, but the exact
+ * dose-response and individual rating error are uncertain.
+ * https://pubmed.ncbi.nlm.nih.gov/38970765/
  */
 export const EFFECTIVE_VOLUME_WEIGHTS: Readonly<Record<RepsInTank, number>> = {
   0: 1.0,
@@ -55,8 +52,8 @@ export const UNRATED_EXCLUDED = null;
  * where the `feedback` JSONB may arrive as a JSON string. Returns null when
  * the set carries no explicit RIR report. Deliberately does NOT fall back to
  * deriving RIR from the stored `rpe` column: `rpe` defaults to 7 at the DB
- * level, so legacy no-feedback sets would silently read as RIR 3 and be
- * down-weighted — the opposite of the conservative null → full-weight rule.
+ * level, so legacy no-feedback sets would silently read as RIR 3 and receive
+ * effort credit even when the lifter never rated the set.
  */
 export function rirFromFeedback(feedback: unknown): number | null {
   if (feedback == null) return null;
@@ -69,6 +66,7 @@ export function rirFromFeedback(feedback: unknown): number | null {
     }
   }
   if (typeof parsed !== 'object' || parsed === null) return null;
+  if ((parsed as Partial<SetFeedback>).rirSource === 'target') return null;
   const rir = (parsed as Partial<SetFeedback>).repsInTank;
   return typeof rir === 'number' && Number.isFinite(rir) ? rir : null;
 }

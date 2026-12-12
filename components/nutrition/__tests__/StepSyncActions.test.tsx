@@ -64,14 +64,17 @@ describe('StepSyncActions (no steps synced yet)', () => {
     glance = { source: 'apple_healthkit', sourceName: 'Apple Health' };
     setup();
     await userEvent.setup().click(await screen.findByTestId('step-sync-now'));
-    await waitFor(() => expect(authorizeAndSync).toHaveBeenCalled());
+    const next = await screen.findByRole('button', { name: 'Continue' });
+    expect(authorizeAndSync).not.toHaveBeenCalled();
+    await userEvent.setup().click(next);
+    await waitFor(() => expect(authorizeAndSync).toHaveBeenCalledTimes(1));
     expect(runSync).not.toHaveBeenCalled();
   });
 
-  it('on the iPhone with nothing connected: Connect Apple Health', async () => {
+  it('on the iPhone with nothing connected: Apple Health', async () => {
     capable = true;
     setup();
-    expect(await screen.findByText('Connect Apple Health')).toBeInTheDocument();
+    expect(await screen.findByText('Apple Health')).toBeInTheDocument();
   });
 });
 
@@ -79,7 +82,7 @@ describe('syncOutcomeMessage', () => {
   it('only says synced when the sync did, and says why otherwise', () => {
     expect(syncOutcomeMessage({ status: 'synced' })).toMatch(/^Synced/);
     expect(syncOutcomeMessage({ status: 'skipped', reason: 'error' })).toMatch(/Couldn't reach Apple Health/);
-    expect(syncOutcomeMessage({ status: 'skipped', reason: 'needs_authorization' })).toMatch(/hasn't allowed/);
+    expect(syncOutcomeMessage({ status: 'skipped', reason: 'needs_authorization' })).toMatch(/sharing is optional/);
     expect(syncOutcomeMessage({ status: 'skipped', reason: 'not_connected' })).toMatch(/isn't connected/);
     expect(syncOutcomeMessage(undefined)).not.toMatch(/^Synced/);
   });

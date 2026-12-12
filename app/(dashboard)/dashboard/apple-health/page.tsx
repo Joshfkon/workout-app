@@ -1,4 +1,5 @@
 'use client';
+import { HealthSources } from '@/components/learn/HealthSources';
 
 import { IconHeart, IconInfoCircle } from '@tabler/icons-react';
 import { useDocumentTitle } from '@/hooks/useDocumentTitle';
@@ -48,13 +49,13 @@ export default function AppleHealthPage() {
             <h2 className="text-headline font-semibold text-ink mb-2">What HyperTrack writes</h2>
             <p className="text-subhead text-ink-2">
               Strength workouts you log on the HyperTrack Apple Watch app are saved to Apple Health
-              so they count toward your Activity rings. The iPhone app only reads.
+              so they count toward your Activity rings. The iPhone and iPad app only reads data.
             </p>
           </section>
           <section className="flex items-start gap-2 text-subhead text-ink-2">
             <IconInfoCircle size={18} className="text-action shrink-0 mt-0.5" aria-hidden="true" />
             <p>
-              You choose what to share when you connect. To change it later, open the Health app,
+              Sharing is optional. You choose what to share in Apple Health. To change it later, open the Health app,
               tap your profile, then Apps → HyperTrack. HyperTrack never sells Health data or uses it
               for advertising.
             </p>
@@ -63,6 +64,7 @@ export default function AppleHealthPage() {
       </Card>
 
       <WearableConnectionsScreen />
+      <HealthSources topics={['recovery','nutrition']} />
     </div>
   );
 }

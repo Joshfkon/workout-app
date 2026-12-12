@@ -55,18 +55,18 @@ describe('WearableConnectionsScreen - Apple Health Permission Denied', () => {
       expect(screen.queryByText(/loading/i)).not.toBeInTheDocument();
     });
 
-    // Find and click the Connect button for Apple Health (first connect button in available list)
-    const connectButtons = screen.getAllByRole('button', { name: /connect/i });
+    // Find and click Continue for Apple Health
+    const connectButtons = screen.getAllByRole('button', { name: /^continue$/i });
     await user.click(connectButtons[0]);
 
     // Wait for the denied state to appear
     await waitFor(() => {
-      expect(screen.getByText('Apple Health Access Required')).toBeInTheDocument();
+      expect(screen.getByText('Apple Health is optional')).toBeInTheDocument();
     });
 
     // Check that the explanation is shown
     expect(
-      screen.getByText(/HyperTrack reads your sleep, steps, active energy, and heart-rate data/i)
+      screen.getByText(/You can log sleep and steps manually/i)
     ).toBeInTheDocument();
 
     // Check that the Open Settings button is present
@@ -94,12 +94,12 @@ describe('WearableConnectionsScreen - Apple Health Permission Denied', () => {
       expect(screen.queryByText(/loading/i)).not.toBeInTheDocument();
     });
 
-    // Trigger permission denial - click first Connect button
-    const connectButtons = screen.getAllByRole('button', { name: /connect/i });
+    // Trigger permission denial - click Continue
+    const connectButtons = screen.getAllByRole('button', { name: /^continue$/i });
     await user.click(connectButtons[0]);
 
     await waitFor(() => {
-      expect(screen.getByText('Apple Health Access Required')).toBeInTheDocument();
+      expect(screen.getByText('Apple Health is optional')).toBeInTheDocument();
     });
 
     // Verify Open Settings button is present
@@ -128,12 +128,12 @@ describe('WearableConnectionsScreen - Apple Health Permission Denied', () => {
       expect(screen.queryByText(/loading/i)).not.toBeInTheDocument();
     });
 
-    // Trigger permission denial - click first Connect button
-    const connectButtons = screen.getAllByRole('button', { name: /connect/i });
+    // Trigger permission denial - click Continue
+    const connectButtons = screen.getAllByRole('button', { name: /^continue$/i });
     await user.click(connectButtons[0]);
 
     await waitFor(() => {
-      expect(screen.getByText('Apple Health Access Required')).toBeInTheDocument();
+      expect(screen.getByText('Apple Health is optional')).toBeInTheDocument();
     });
 
     // Click Dismiss button
@@ -142,7 +142,7 @@ describe('WearableConnectionsScreen - Apple Health Permission Denied', () => {
 
     // Verify that the denied state is hidden
     await waitFor(() => {
-      expect(screen.queryByText('Apple Health Access Required')).not.toBeInTheDocument();
+      expect(screen.queryByText('Apple Health is optional')).not.toBeInTheDocument();
     });
   });
 
@@ -166,12 +166,12 @@ describe('WearableConnectionsScreen - Apple Health Permission Denied', () => {
       expect(screen.queryByText(/loading/i)).not.toBeInTheDocument();
     });
 
-    // First attempt - denied, click first Connect button
-    const connectButtons = screen.getAllByRole('button', { name: /connect/i });
+    // First attempt - denied, click Continue
+    const connectButtons = screen.getAllByRole('button', { name: /^continue$/i });
     await user.click(connectButtons[0]);
 
     await waitFor(() => {
-      expect(screen.getByText('Apple Health Access Required')).toBeInTheDocument();
+      expect(screen.getByText('Apple Health is optional')).toBeInTheDocument();
     });
 
     // Dismiss and retry
@@ -179,15 +179,15 @@ describe('WearableConnectionsScreen - Apple Health Permission Denied', () => {
     await user.click(dismissButton);
 
     await waitFor(() => {
-      expect(screen.queryByText('Apple Health Access Required')).not.toBeInTheDocument();
+      expect(screen.queryByText('Apple Health is optional')).not.toBeInTheDocument();
     });
 
     // Second attempt - should not show denied state if granted
-    const retryConnectButtons = screen.getAllByRole('button', { name: /connect/i });
+    const retryConnectButtons = screen.getAllByRole('button', { name: /^continue$/i });
     await user.click(retryConnectButtons[0]);
 
     await waitFor(() => {
-      expect(screen.queryByText('Apple Health Access Required')).not.toBeInTheDocument();
+      expect(screen.queryByText('Apple Health is optional')).not.toBeInTheDocument();
     });
   });
 
@@ -258,7 +258,7 @@ describe('WearableConnectionsScreen - connection change callback', () => {
     // Mounting alone is not a change.
     expect(onConnectionsChange).not.toHaveBeenCalled();
 
-    const connectButtons = screen.getAllByRole('button', { name: /connect/i });
+    const connectButtons = screen.getAllByRole('button', { name: /^continue$/i });
     await user.click(connectButtons[0]);
 
     await waitFor(() => {
@@ -292,7 +292,7 @@ describe('WearableConnectionsScreen - connection change callback', () => {
       expect(screen.getByText('Apple Health')).toBeInTheDocument();
     });
 
-    await user.click(screen.getAllByRole('button', { name: /connect/i })[0]);
+    await user.click(screen.getAllByRole('button', { name: /^continue$/i })[0]);
 
     expect(await screen.findByRole('alert')).toHaveTextContent(/couldn't be saved/i);
     expect(sync.runHealthKitSync).not.toHaveBeenCalled();

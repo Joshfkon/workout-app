@@ -1,4 +1,5 @@
 'use client';
+import { HealthSources } from '@/components/learn/HealthSources';
 
 import { IconAdjustments, IconAlertTriangle, IconBulb, IconPill, IconRun } from '@tabler/icons-react';
 import { useState, useEffect } from 'react';
@@ -306,6 +307,7 @@ export function MacroCalculatorModal({
           </div>
         )}
 
+        <HealthSources topics={['nutrition','body']} />
         {/* Step 1: Your Stats */}
         <div className="space-y-4">
           <h3 className="text-subhead font-semibold text-ink-2">
@@ -496,7 +498,7 @@ export function MacroCalculatorModal({
             Medications (Optional)
           </h3>
           <p className="text-caption text-ink-2">
-            GLP-1 medications affect appetite and require higher protein to prevent muscle loss.
+            GLP-1 medicines can change appetite. Review these estimates with your care team.
           </p>
 
           <Select

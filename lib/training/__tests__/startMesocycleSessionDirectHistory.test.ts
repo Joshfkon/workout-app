@@ -301,6 +301,28 @@ describe('startMesocycleWorkoutSession — direct-history targets (Fix 5)', () =
     expect(bench.target_weight_kg).toBe(100);
   });
 
+  it('seeds a local exercise from this gym even with ten newer blocks elsewhere', async () => {
+    const here = benchHistoryRow.exercise_blocks[0];
+    const local = {
+      ...benchHistoryRow,
+      progression_scope_override: 'local',
+      exercise_blocks: [
+        ...Array.from({ length: 10 }, (_, i) => ({
+          workout_sessions: { ...here.workout_sessions, id: 'away-' + i },
+          set_logs: here.set_logs.map(s => ({ ...s, weight_kg: 150, location_id: 'away' })),
+        })),
+        { ...here, set_logs: here.set_logs.map(s => ({ ...s, location_id: 'home' })) },
+      ],
+    };
+    const respond = makeResponder(local);
+    const { supabase, queries } = createSupabaseMock(q => q.table === 'gym_locations'
+      ? { data: [{ id: 'home' }] } : respond(q));
+    await startMesocycleWorkoutSession({
+      supabase, mesocycle: baseMesocycle, todayWorkout: null, completedSessions: 4,
+    });
+    expect(insertedBlocks(queries).find(b => b.exercise_id === EX_BENCH).target_weight_kg).toBe(100);
+  });
+
   it('an empty newest block (skipped exercise) falls back to the last session WITH sets', async () => {
     const { supabase, queries } = createSupabaseMock(makeResponder(benchSkippedNewestHistoryRow));
     await startMesocycleWorkoutSession({

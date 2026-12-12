@@ -43,6 +43,16 @@ const SQUAT = 'squat'; // global scope
 const scopeForExercise = (id: string) => (id === CALF ? ('local' as const) : ('global' as const));
 
 describe('buildExerciseHistories — location-scoped calibration', () => {
+  it('keeps the local record after ten newer sessions at another gym', () => {
+    const rows = Array.from({ length: 10 }, (_, i) =>
+      block(CALF, 'b' + i, 100, 8, 'B', '2026-01-12'));
+    rows.push(block(CALF, 'a', 50, 8, 'A', '2026-01-01'));
+    const history = buildExerciseHistories(rows, { currentLocationId: 'A', scopeForExercise })[CALF];
+    expect(history.personalRecord?.weightKg).toBe(50);
+    expect(history.lastWorkoutSets[0].weightKg).toBe(50);
+    expect(history.estimatedFromOtherLocation).toBe(false);
+  });
+
   it('local exercise at location A ignores location B loads (two tracks)', () => {
     const blocks = [
       block(CALF, 's1', 100, 12, 'A', '2026-01-02'),
@@ -69,6 +79,7 @@ describe('buildExerciseHistories — location-scoped calibration', () => {
     const atNew = buildExerciseHistories(blocks, { currentLocationId: 'A', scopeForExercise });
 
     expect(atNew[CALF].estimatedFromOtherLocation).toBe(true);
+    expect(atNew[CALF].personalRecord).toBeNull();
     expect(atNew[CALF].calibrationNote).toMatch(/starting point/i);
     // Softened ~10% below the raw cross-location e1RM.
     expect(atNew[CALF].estimatedE1RM).toBeCloseTo(

@@ -1,4 +1,5 @@
 'use client';
+import { HealthSources } from '@/components/learn/HealthSources';
 
 import { IconActivityHeartbeat, IconAlertTriangle, IconBarbell, IconChartBar } from '@tabler/icons-react';
 import { useDocumentTitle } from '@/hooks/useDocumentTitle';
@@ -1613,6 +1614,7 @@ function AnalyticsPageContent() {
           range selector renders here only on tabs it actually scopes
           (Training / Wellness); Body and Strength carry no dead control. */}
       <PageHeader title="Progress" actions={rangeSelector} />
+      <HealthSources topics={['body','training','recovery']} />
 
       {progressSummary ? (
         <ProgressSummaryCard

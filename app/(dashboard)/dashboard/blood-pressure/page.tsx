@@ -1,4 +1,5 @@
 'use client';
+import { HealthSources } from '@/components/learn/HealthSources';
 
 import { useDocumentTitle } from '@/hooks/useDocumentTitle';
 
@@ -82,6 +83,7 @@ export default function BloodPressurePage() {
         </Button>
       </div>
 
+      <HealthSources topics={['pressure']} />
       {/* Period filter */}
       <div className="flex gap-1 bg-fill rounded-lg p-0.5 w-fit">
         {PERIODS.map((p) => (

@@ -20,7 +20,7 @@ const FIXTURE_DIR = path.join(__dirname, 'fixtures');
 
 function loadFixtureCsv(name: string): ImuSample[] {
   const text = fs.readFileSync(path.join(FIXTURE_DIR, name), 'utf8');
-  const [header, ...rows] = text.trim().split('\n');
+  const [header, ...rows] = text.trim().split(/\r?\n/);
   expect(header).toBe(
     't_ms,gyro_x_radps,gyro_y_radps,gyro_z_radps,accel_x_mps2,accel_y_mps2,accel_z_mps2'
   );

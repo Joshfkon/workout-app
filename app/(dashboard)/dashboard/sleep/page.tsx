@@ -1,4 +1,5 @@
 'use client';
+import { HealthSources } from '@/components/learn/HealthSources';
 
 /**
  * Sleep detail page — the tap-through behind the home Sleep tile.
@@ -168,6 +169,7 @@ export default function SleepPage() {
         }
       />
 
+      <HealthSources topics={['recovery']} />
       {isLoading && !hasAnyData ? (
         // Region-scoped skeleton only — never a full-page spinner.
         <div className="space-y-4 animate-pulse" data-testid="sleep-page-skeleton">

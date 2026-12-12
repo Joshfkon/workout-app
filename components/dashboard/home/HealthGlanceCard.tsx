@@ -4,7 +4,7 @@
  * Home health card: connect a wearable, then see last night's sleep, today's
  * steps and the latest HRV / resting heart rate at a glance.
  *
- * Not connected: one "Connect Apple Health" action (on web, "Connect a
+ * Not connected: one "Apple Health" action (on web, "Connect a
  * wearable") that opens the same Connect Wearable sheet as the Activity card.
  * Connected: the three numbers, HRV against the user's 14-day baseline
  * (services/healthGlance — the recovery engine's own baseline).
@@ -16,7 +16,7 @@
  * Apple Health permission is per iPhone while "connected" is per account, so
  * a connected account can still need the OK on this phone (new phone,
  * reinstall, or a permission sheet that never showed). Then nothing syncs and
- * the card says so, with an Allow access button — otherwise that state is
+ * the card says so, with an Continue button — otherwise that state is
  * invisible ("last synced 2 days ago" and no idea why).
  */
 
@@ -168,9 +168,9 @@ function HealthStats({
 
 function PermissionBanner({ isSyncing, onAllow }: { isSyncing: boolean; onAllow: () => void }) {
   return (
-    <div className="mb-3 flex items-center justify-between gap-3 rounded-card bg-status-warn/10 border border-status-warn/20 p-3">
+    <div className="mb-3 flex items-center justify-between gap-3 rounded-card bg-fill border border-sep p-3">
       <p className="text-caption text-ink">
-        Apple Health needs your OK on this iPhone before anything can sync.
+        Apple Health sharing is optional. Choose which sleep, activity and heart data to share on this device.
       </p>
       <button
         type="button"
@@ -178,7 +178,7 @@ function PermissionBanner({ isSyncing, onAllow }: { isSyncing: boolean; onAllow:
         disabled={isSyncing}
         className="shrink-0 px-3 py-1.5 rounded-lg text-caption font-semibold text-on-action bg-action hover:bg-action disabled:opacity-60"
       >
-        {isSyncing ? 'Syncing…' : 'Allow access'}
+        {isSyncing ? 'Syncing…' : 'Continue'}
       </button>
     </div>
   );
@@ -340,14 +340,14 @@ export function HealthGlanceCard({
         ) : (
           <div className="flex items-center justify-between gap-3">
             <p className="text-subhead text-ink">
-              Sync sleep, steps and HRV automatically to sharpen recovery and calorie estimates.
+              Sleep, steps and heart data can inform recovery and calorie estimates. Sharing is optional.
             </p>
             <button
               type="button"
               onClick={() => setShowConnect(true)}
               className="shrink-0 px-3 py-2 rounded-card text-subhead font-semibold text-on-action bg-action hover:bg-action transition-colors"
             >
-              {healthKitCapable ? 'Connect Apple Health' : 'Connect a wearable'}
+              {healthKitCapable ? 'Apple Health' : 'Connect a wearable'}
             </button>
           </div>
         )}
@@ -359,7 +359,7 @@ export function HealthGlanceCard({
           setShowConnect(false);
           refresh();
         }}
-        title="Connect wearable"
+        title="Wearables"
         size="lg"
       >
         <WearableConnectionsScreen onConnectionsChange={refresh} />

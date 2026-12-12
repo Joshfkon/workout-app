@@ -27,7 +27,7 @@ import {
 } from '../schema';
 
 // ============================================================================
-// StandardMuscleGroup Type Tests (24 groups)
+// StandardMuscleGroup Type Tests (27 groups)
 // ============================================================================
 
 // Valid StandardMuscleGroup values
@@ -45,6 +45,9 @@ expectAssignable<StandardMuscleGroup>('gastrocnemius');
 expectAssignable<StandardMuscleGroup>('soleus');
 expectAssignable<StandardMuscleGroup>('biceps');
 expectAssignable<StandardMuscleGroup>('triceps');
+expectAssignable<StandardMuscleGroup>('triceps_long');
+expectAssignable<StandardMuscleGroup>('triceps_lat_med');
+expectAssignable<StandardMuscleGroup>('rotator_cuff');
 expectAssignable<StandardMuscleGroup>('forearms');
 expectAssignable<StandardMuscleGroup>('quads');
 expectAssignable<StandardMuscleGroup>('hamstrings');
@@ -66,7 +69,7 @@ expectNotAssignable<StandardMuscleGroup>('core');
 
 // Detailed-only muscles should NOT be valid StandardMuscleGroup
 expectNotAssignable<StandardMuscleGroup>('chest_mid');
-expectNotAssignable<StandardMuscleGroup>('triceps_long');
+expectNotAssignable<StandardMuscleGroup>('triceps_medial');
 expectNotAssignable<StandardMuscleGroup>('biceps_long');
 expectNotAssignable<StandardMuscleGroup>('rhomboids');
 
@@ -262,9 +265,9 @@ expectType<VolumeLandmarks>(quadsLandmarks);
 
 // Array should be readonly
 expectType<readonly [
-  'chest_upper', 'chest_lower', 'front_delts', 'lateral_delts', 'rear_delts',
+  'chest_upper', 'chest_lower', 'front_delts', 'lateral_delts', 'rear_delts', 'rotator_cuff',
   'lats', 'upper_back', 'traps', 'upper_traps', 'mid_lower_traps',
-  'biceps', 'triceps', 'forearms',
+  'biceps', 'triceps', 'triceps_long', 'triceps_lat_med', 'forearms',
   'quads', 'hamstrings', 'glutes', 'glute_med', 'adductors',
   'calves', 'gastrocnemius', 'soleus',
   'abs', 'obliques', 'erectors'

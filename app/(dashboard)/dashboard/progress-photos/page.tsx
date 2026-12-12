@@ -1,4 +1,5 @@
 'use client';
+import { HealthSources } from '@/components/learn/HealthSources';
 
 import { useDocumentTitle } from '@/hooks/useDocumentTitle';
 
@@ -223,6 +224,7 @@ export default function ProgressPhotosPage() {
       />
 
       {/* Empty state */}
+      <HealthSources topics={['body']} />
       {photos.length === 0 && (
         <Card className="text-center py-12">
           <div className="w-16 h-16 mx-auto mb-4 rounded-full bg-fill flex items-center justify-center">

@@ -173,9 +173,9 @@ export default function LearnPage() {
 
       <ArticleCTA
         title="Want the full research list?"
-        body="The science page covers all 12+ principles the app is built on."
-        href="/dashboard/science"
-        label="See all principles"
+        body="Read the studies and guidance behind the training and nutrition estimates."
+        href="/dashboard/sources"
+        label="Health and nutrition sources"
       />
     </ArticlePage>
   );

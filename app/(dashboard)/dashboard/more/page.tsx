@@ -49,6 +49,7 @@ const moreSections: MoreSection[] = [
     links: [
       { name: 'Profile', href: '/dashboard/profile', icon: IconUser, social: true },
       { name: 'Apple Health', href: '/dashboard/apple-health', icon: IconHeart },
+      { name: 'Health and nutrition sources', href: '/dashboard/sources', icon: IconBook },
       { name: 'Blood pressure', href: '/dashboard/blood-pressure', icon: IconHeartbeat },
     ],
   },

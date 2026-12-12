@@ -253,14 +253,15 @@ export function SleepQuickLog({ onSaved }: SleepQuickLogProps) {
           className="flex items-center justify-between gap-2 p-2 bg-fill rounded-lg"
           data-testid="sleep-healthkit-offer"
         >
+          <span className="flex-1 text-caption text-ink-2">Apple Health sharing is optional. Choose which sleep, activity and heart data to share.</span>
           <button
             onClick={handleConnectAppleHealth}
             disabled={isConnectingHealth}
-            className="flex-1 text-left text-caption text-action disabled:opacity-50"
+            className="min-h-[44px] text-subhead font-semibold text-action disabled:opacity-50"
           >
             {isConnectingHealth
-              ? 'Connecting to Apple Health…'
-              : '⌚ Auto-fill from Apple Health'}
+              ? 'Opening…'
+              : 'Continue'}
           </button>
           <button
             onClick={handleDismissHealthOffer}

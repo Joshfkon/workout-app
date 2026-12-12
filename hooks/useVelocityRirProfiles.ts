@@ -58,7 +58,7 @@ export function parseLoggedRir(feedback: unknown): number | null {
     }
   }
   const fb = parsed as Partial<SetFeedback> | null;
-  if (fb?.rirSource === 'sensor') return null;
+  if (fb?.rirSource === 'sensor' || fb?.rirSource === 'target') return null;
   const rir = fb?.repsInTank;
   return typeof rir === 'number' ? rir : null;
 }

@@ -255,6 +255,7 @@ const validSession: WorkoutSession = {
   pumpRating: null,
   sessionNotes: null,
   completionPercent: 50,
+  isDeload: false,
 };
 expectAssignable<WorkoutSession>(validSession);
 

@@ -53,3 +53,6 @@ ux-audit/screenshots/
 # tesseract.js OCR assets copied from node_modules on postinstall
 # (public/tessdata/eng.traineddata.gz IS committed)
 /public/tesseract/
+
+# MediaPipe runtime copied from the pinned npm package on install
+/public/pose/wasm/
