@@ -14,6 +14,8 @@ import {
   IconUser,
   IconCompass,
   IconTrophy,
+  IconActivity,
+  IconPhoto,
   IconCreditCard,
   IconSparkles,
   IconTemplate,
@@ -56,6 +58,9 @@ const moreSections: MoreSection[] = [
   {
     title: 'Training',
     links: [
+      { name: 'Training review & monthly report', href: '/dashboard/insights', icon: IconFlask },
+      { name: 'Video form review', href: '/dashboard/form-review', icon: IconActivity },
+      { name: 'Progress photos', href: '/dashboard/progress-photos', icon: IconPhoto },
       { name: 'AI coach', href: '/dashboard/ai-coach', icon: IconSparkles, feature: 'ai-coaching' },
       { name: 'Templates', href: '/dashboard/templates', icon: IconTemplate },
     ],
