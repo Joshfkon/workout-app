@@ -15,6 +15,8 @@ import { kgToLbs } from '@/lib/utils';
 import { ComparePhotos } from '@/components/progress-photos/ComparePhotos';
 import { PhotoDetailModal } from '@/components/progress-photos/PhotoDetailModal';
 import { TimeMachine } from '@/components/progress-photos/TimeMachine';
+import {Evolution} from '@/components/progress-photos/Evolution';
+import {usePhotoLock, PhotoLock} from '@/components/progress-photos/PhotoLock';
 import { TimelapseModal } from '@/components/progress-photos/TimelapseModal';
 import { AddPhotoModal } from '@/components/progress-photos/AddPhotoModal';
 import type { ProgressPhoto } from '@/types/schema';
@@ -39,6 +41,13 @@ function transformRow(photo: any): ProgressPhoto {
 }
 
 export default function ProgressPhotosPage() {
+  const gate=usePhotoLock();
+  return <div className="space-y-2">
+    <PhotoLock gate={gate} settings/>
+    {gate.visible&&<Gallery/>}
+  </div>;
+}
+function Gallery(){
   useDocumentTitle('Progress Photos');
   const router = useRouter();
   const queryClient = useQueryClient();
@@ -225,6 +234,7 @@ export default function ProgressPhotosPage() {
       />
 
       {userId && photos.length>=2 && <TimeMachine key={userId} user={userId} photos={photos} urls={photoUrls} unit={units}/>}
+      {userId && photos.length>=2 && <Evolution user={userId} photos={photos} urls={photoUrls} unit={units} select={setViewingPhoto}/>}
       {/* Empty state */}
       <HealthSources topics={['body']} />
       {photos.length === 0 && (

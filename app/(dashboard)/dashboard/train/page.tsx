@@ -1,4 +1,5 @@
 'use client';
+import { FlexWeek } from '@/components/workout/FlexWeek';
 import { HealthSources } from '@/components/learn/HealthSources';
 
 import { ProTag } from '@/components/subscription/ProTag';
@@ -702,6 +703,21 @@ export default function TrainPage() {
       )}
 
       {/* Week stats: sets · sessions · volume status */}
+      {!isFreestyle && activeMeso && userId && data?.mesoCompleted && (
+        <FlexWeek key={activeMeso.id} user={userId} meso={activeMeso.id} today={today}
+          days={activeMeso.days_per_week}
+          next={sessionDayName(previewWorkout?.dayName ?? 'Next program workout')}
+          following={Array.from({length: Math.max(0, activeMeso.days_per_week - 1)}, (_, i) =>
+            getSessionFromProgramData(
+              activeMeso.program_data as FullProgramRecommendation | null,
+              sessionIndexFromCompleted((mesoCompletedCount ?? 0) + i + 1, activeMeso.days_per_week),
+              activeMeso.current_week,
+              activeMeso.total_weeks
+            )?.dayName
+          )}
+          done={data.mesoCompleted.flatMap(row => row.started_at ? [getLocalDateString(new Date(row.started_at))] : row.planned_date ? [row.planned_date] : [])}
+        />
+      )}
       <Link
         href="/dashboard/volume"
         className="w-full flex items-center gap-3 p-4 rounded-card bg-card text-left hover:bg-fill/70 transition-colors shadow-card"

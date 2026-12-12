@@ -70,6 +70,7 @@ import { MeasurementTrendCard } from '@/components/body/MeasurementTrendCard';
 import type { BodyLogSegment } from '@/components/body/LogBodyDataSheet';
 import { LiftTrendsCard } from '@/components/analytics/LiftTrendsCard';
 import { ProgressPhotosHero } from '@/components/analytics/ProgressPhotosHero';
+import {usePhotoLock, PhotoLock} from '@/components/progress-photos/PhotoLock';
 import { CollapsibleSection } from '@/components/analytics/CollapsibleSection';
 import { LiftTrendsSkeleton, ProgressPageSkeleton, ProgressSummarySkeleton, ProgressTabSkeleton } from '@/components/analytics/RegionSkeletons';
 import { mergeSleepLogIntoWellness, type SleepLogRow } from './wellnessSleep';
@@ -531,6 +532,7 @@ function AnalyticsPageContent() {
   const [progressPhotos, setProgressPhotos] = useState<ProgressPhoto[]>([]);
   const [userProfile, setUserProfile] = useState<UserProfile | null>(null);
   const [photoUrls, setPhotoUrls] = useState<Record<string, string>>({});
+  const photoGate=usePhotoLock();
 
   // Body hub: unified log sheet + refresh signal for the hub widgets
   const [logSegment, setLogSegment] = useState<BodyLogSegment | null>(null);
@@ -664,6 +666,8 @@ function AnalyticsPageContent() {
 
   // Load photo URLs
   useEffect(() => {
+    if(!photoGate.visible){setPhotoUrls({});return;}
+    let live=true;
     async function loadPhotoUrls() {
       if (progressPhotos.length === 0) return;
       
@@ -686,11 +690,12 @@ function AnalyticsPageContent() {
         if (signed) urls[photo.id] = signed;
       }
 
-      setPhotoUrls(urls);
+      if(live)setPhotoUrls(urls);
     }
     
     loadPhotoUrls();
-  }, [progressPhotos]);
+    return ()=>{live=false;};
+  }, [progressPhotos,photoGate.visible]);
 
   // Fetch all data
   // Analytics data is immutable-in-practice (DEXA history, completed-session
@@ -1694,7 +1699,7 @@ function AnalyticsPageContent() {
               the other thing people open Body for, so it doesn't sit below
               the measurement and proportions cards. */}
           <CollapsibleSection id="photos" title="Photos">
-            <ProgressPhotosHero
+            {!photoGate.visible?<PhotoLock gate={photoGate}/>:<ProgressPhotosHero
               photos={progressPhotos}
               photoUrls={photoUrls}
               units={units}
@@ -1703,7 +1708,7 @@ function AnalyticsPageContent() {
               onCompare={() => setIsCompareOpen(true)}
               onTimelapse={() => setIsTimelapseOpen(true)}
               onAddPhoto={() => setIsAddPhotoOpen(true)}
-            />
+            />}
           </CollapsibleSection>
 
           {/* Phase verdict + banner only once a phase exists — with none,
@@ -2094,6 +2099,7 @@ function AnalyticsPageContent() {
       )}
 
       {/* Progress photos modals (accessible from Body tab hero) */}
+      {photoGate.visible&&<>
       {userId && (
         <AddPhotoModal
           isOpen={isAddPhotoOpen}
@@ -2125,6 +2131,7 @@ function AnalyticsPageContent() {
         photoUrls={photoUrls}
         units={units}
       />
+      </>}
     </div>
   );
 }

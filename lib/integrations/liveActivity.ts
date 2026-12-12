@@ -23,6 +23,8 @@ export interface RestActivityContext {
 }
 
 interface HyperTrackNativePlugin {
+  photoLockStatus(): Promise<{ enabled: boolean }>;
+  authenticatePhotos(options: {enabled?: boolean}): Promise<{ enabled: boolean }>;
   startRestTimer(options: {
     endTimeMs: number;
     startTimeMs: number;
@@ -44,7 +46,7 @@ export type WidgetDataKey = 'todayWorkout' | 'nutritionToday';
 
 let plugin: HyperTrackNativePlugin | null = null;
 
-function getPlugin(): HyperTrackNativePlugin | null {
+export function getPlugin(): HyperTrackNativePlugin | null {
   if (!isNativePlatform() || getPlatform() !== 'ios') return null;
   if (plugin) return plugin;
   try {

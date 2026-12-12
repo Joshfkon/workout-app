@@ -70,6 +70,8 @@
 	<string>HyperTrack&#8217;s Apple Watch app saves your strength workouts to Apple Health so they count toward your Activity rings. The iPhone app only reads sleep, steps, active energy and heart-rate data.</string>
 	<key>ITSAppUsesNonExemptEncryption</key>
 	<false/>
+	<key>NSFaceIDUsageDescription</key>
+	<string>Use Face ID to unlock your progress photos and change the photo lock on this device.</string>
 	<key>NSCameraUsageDescription</key>
 	<string>HyperTrack uses the camera to scan food barcodes and nutrition labels, take progress photos, and record silent exercise clips for on-device form review.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>

@@ -1,5 +1,6 @@
 'use client';
 import { useEffect, useMemo, useState } from 'react';
+import { usePhotoLock, PhotoLock } from '@/components/progress-photos/PhotoLock';
 import Link from 'next/link';
 import { getLocalDateString } from '@/lib/utils';
 import { createUntypedClient } from '@/lib/supabase/client';
@@ -19,6 +20,7 @@ export function MonthlyReport({ data, unit }: { data: ReviewData; unit: 'lb' | '
   const r = useMemo(() => monthlyReview(data, month, today), [data, month, today]);
   const [images, setImages] = useState<{ day: string; url: string }[]>([]);
   const [include, setInclude] = useState(false);
+  const gate = usePhotoLock();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   useEffect(() => {
@@ -26,6 +28,7 @@ export function MonthlyReport({ data, unit }: { data: ReviewData; unit: 'lb' | '
     setImages([]);
     setInclude(false);
     setError('');
+    if (!gate.visible) return;
     const db = createUntypedClient();
     async function photos() {
       const { data: rows, error } = await db
@@ -56,7 +59,7 @@ export function MonthlyReport({ data, unit }: { data: ReviewData; unit: 'lb' | '
     return () => {
       live = false;
     };
-  }, [data.user, r.start, r.end]);
+  }, [data.user, r.start, r.end, gate.visible]);
   const weight = (v: number) => Math.round(v * (unit === 'lb' ? 2.20462 : 1) * 10) / 10 + ' ' + unit;
   const stat = r.stats;
   const lifts = r.review.ranks.filter((l) => l.matched).sort((a, b) => b.matched!.delta - a.matched!.delta);
@@ -73,7 +76,11 @@ export function MonthlyReport({ data, unit }: { data: ReviewData; unit: 'lb' | '
     stat.foodDays +
     ' food log days and ' +
     stat.nights +
-    ' nights. '+stat.partialDays+' partial days excluded. '+stat.unconfirmed+' unconfirmed days included.';
+    ' nights. ' +
+    stat.partialDays +
+    ' partial days excluded. ' +
+    stat.unconfirmed +
+    ' unconfirmed days included.';
   const progress = [
     ...(stat.weightDelta == null
       ? []
@@ -98,7 +105,7 @@ export function MonthlyReport({ data, unit }: { data: ReviewData; unit: 'lb' | '
         progress,
         matched,
         tips: r.tips,
-        images: include ? images : [],
+        images: gate.visible && include ? images : [],
         since: data.since,
       });
       await savePrivateFile(blob, 'HyperTrack-' + month + '.pdf');
@@ -149,7 +156,8 @@ export function MonthlyReport({ data, unit }: { data: ReviewData; unit: 'lb' | '
           {r.sessions} workouts · {coverage}
         </p>
       </section>
-      {images.length > 0 && (
+      <PhotoLock gate={gate} />
+      {gate.visible && images.length > 0 && (
         <div className="grid grid-cols-2 gap-2">
           {images.map((p) => (
             <figure key={p.day}>
@@ -190,7 +198,7 @@ export function MonthlyReport({ data, unit }: { data: ReviewData; unit: 'lb' | '
           </p>
         ))}
       </section>
-      {images.length > 0 && (
+      {gate.visible && images.length > 0 && (
         <label className="flex gap-2 text-subhead">
           <input type="checkbox" checked={include} onChange={(e) => setInclude(e.target.checked)} /> Include
           my photos in this PDF

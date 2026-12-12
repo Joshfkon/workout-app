@@ -1,4 +1,5 @@
 'use client';
+import { QuickFind } from '@/components/dashboard/QuickFind';
 import { HealthSources } from '@/components/learn/HealthSources';
 import { ReviewNudge } from '@/components/insights/ReviewNudge';
 
@@ -1717,6 +1718,7 @@ export function DashboardClient({ initialData }: DashboardClientProps) {
       {/* One-time "Text too small?" for accounts that never saw onboarding's
           text size step. Renders nothing once a size is picked or closed. */}
       <TextSizePromptCard />
+      {userId && <QuickFind foodOnly={foodOnly} />}
 
       {/* Error starting workout */}
       {startWorkoutError && (

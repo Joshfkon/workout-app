@@ -9,6 +9,8 @@ import { getLocalDateString } from '@/lib/utils';
 import { useExperiment } from '@/hooks/useExperiment';
 import { trialWeek } from '@/lib/training/trial';
 import { shiftDay } from '@/services/trainingReview';
+import { typicalPace, remainingMinutes } from '@/lib/training/personalSession';
+import { createUntypedClient } from '@/lib/supabase/client';
 
 type Block = {
   id: string;
@@ -78,6 +80,36 @@ export function SessionTools({ blocks, done, skipped, user, session, deload, res
         ],
   );
   const result = fitSession(rows, minutes, priority);
+  const [pace, setPace] = useState<number | null>(null);
+  const [now, setNow] = useState<number | null>(null);
+  useEffect(() => {
+    let live = true;
+    setPace(null);
+    setNow(Date.now());
+    const timer = setInterval(() => setNow(Date.now()), 30000);
+    async function load() {
+      try {
+        const { data } = await createUntypedClient()
+          .from('workout_sessions')
+          .select('duration_seconds,exercise_blocks(set_logs(is_warmup,set_type))')
+          .eq('user_id', user)
+          .eq('state', 'completed')
+          .gt('duration_seconds', 0)
+          .order('completed_at', { ascending: false })
+          .limit(10);
+        if (live && data) setPace(typicalPace(data));
+      } catch {
+        /* Stay with planned rest and work times offline. */
+      }
+    }
+    void load();
+    return () => {
+      live = false;
+      clearInterval(timer);
+    };
+  }, [user]);
+  const left = rows.reduce((sum, r) => sum + Math.max(0, r.target - r.done), 0);
+  const eta = remainingMinutes(result.original, left, pace);
   const week = trial ? trialWeek(trial, day) : -1;
   const candidate = (group: string, delta: number) =>
     rows.find(
@@ -135,6 +167,18 @@ export function SessionTools({ blocks, done, skipped, user, session, deload, res
   }
   return (
     <div className="text-subhead space-y-2">
+      {now !== null && eta > 0 && (
+        <p className="text-caption text-ink-2">
+          Finish around{' '}
+          <strong className="text-ink">
+            {new Date(now + eta * 60000).toLocaleTimeString(undefined, {
+              hour: 'numeric',
+              minute: '2-digit',
+            })}
+          </strong>{' '}
+          · ~{eta} min · {pace ? 'recent pace + planned rest' : 'planned pace'}
+        </p>
+      )}
       <div className="flex justify-between items-center gap-2 text-action">
         <button
           className="min-h-[44px] flex items-center gap-1"

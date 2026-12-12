@@ -8,6 +8,7 @@
 import { Modal, ModalFooter, Button } from '@/components/ui';
 import { BfEstimatePanel } from '@/components/progress-photos/BfEstimatePanel';
 import type { ProgressPhoto } from '@/types/schema';
+import {EditPhoto} from './EditPhoto';
 
 interface PhotoDetailModalProps {
   photo: ProgressPhoto | null;
@@ -64,6 +65,7 @@ export function PhotoDetailModal({
           {photo.notes && (
             <p className="text-body text-ink-2 whitespace-pre-wrap">{photo.notes}</p>
           )}
+          <EditPhoto key={photo.id} photo={photo} saved={()=>{onEstimated();onClose();}}/>
           <BfEstimatePanel photo={photo} signedUrl={signedUrl} onEstimated={onEstimated} />
           <ModalFooter>
             <Button variant="danger" onClick={() => onDelete(photo)}>

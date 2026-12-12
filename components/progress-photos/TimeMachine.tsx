@@ -18,6 +18,7 @@ import {
 } from '@/services/photoTimeline';
 import { shiftDay, collect, context } from '@/services/trainingReview';
 import { savePrivateFile } from '@/lib/images/savePrivateFile';
+import { movieCaptions } from '@/services/progressStory';
 type Props = { user: string; photos: ProgressPhoto[]; urls: Record<string, string>; unit: 'kg' | 'lb' };
 export function TimeMachine(props: Props) {
   const [open, setOpen] = useState(false);
@@ -80,6 +81,7 @@ function Timeline({ user, photos, urls, unit }: Props) {
   const [crops, setCrops] = useState<Record<string, Crop>>({});
   const [aligned, setAligned] = useState(false);
   const [cover, setCover] = useState(0);
+  const [showStats, setShowStats] = useState(false);
   const [excluded, setExcluded] = useState<string[]>([]);
   const [index, setIndex] = useState(0);
   const [playing, setPlaying] = useState(false);
@@ -170,6 +172,7 @@ function Timeline({ user, photos, urls, unit }: Props) {
           controller.signal,
           (n) => setProgress('Rendering ' + n + ' / ' + frames.length),
           cover,
+          showStats && data ? movieCaptions(data, frames, photos, weight) : [],
         );
         if (controller.signal.aborted) return;
         await savePrivateFile(blob, 'HyperTrack-progress.' + (blob.type.includes('mp4') ? 'mp4' : 'webm'));
@@ -424,6 +427,17 @@ function Timeline({ user, photos, urls, unit }: Props) {
           )}
           {isError && <p>Training history unavailable.</p>}
           {!!data?.missing.length && <p>Missing sources · {data.missing.join(', ')}</p>}
+          {data && (
+            <label className="flex gap-3 text-subhead items-center min-h-[44px]">
+              <input
+                type="checkbox"
+                disabled={!!progress}
+                checked={showStats}
+                onChange={(e) => setShowStats(e.target.checked)}
+              />
+              Include weight, waist and recent lifting milestones in the video when available
+            </label>
+          )}
           <Button
             variant="secondary"
             className="w-full"

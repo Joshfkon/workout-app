@@ -7,6 +7,8 @@ import { downscaleImageToJpeg } from '@/lib/images/downscaleImage';
 import { preparePhoto, saveProgressPhoto, isPhoto } from '@/lib/images/saveProgressPhoto';
 
 type Row = {
+  digest?: string;
+  keepCopy?: boolean;
   file: File;
   day: string;
   source?: string;
@@ -55,7 +57,15 @@ export function PhotoBatch({
           if (!thumb) throw Error();
           const preview = URL.createObjectURL(thumb);
           urls.push(preview);
-          update(file, { preview, day: date?.day ?? '', source: date?.source, ready: true });
+          let digest: string | undefined;
+          try {
+            const hash = await crypto.subtle.digest('SHA-256', await file.arrayBuffer());
+            digest = Array.from(new Uint8Array(hash)).join('.');
+          } catch {
+            /* Keep the manual review available on older browsers. */
+          }
+          if (!stopped)
+            update(file, { preview, digest, day: date?.day ?? '', source: date?.source, ready: true });
         } catch {
           if (!stopped)
             update(file, { ready: true, error: 'Cannot open this photo. Remove it and try a JPEG copy.' });
@@ -69,7 +79,10 @@ export function PhotoBatch({
     };
   }, [files]);
   const pending = rows.some((r) => !r.ready);
-  const missing = rows.filter((r) => r.ready && (r.error || !captureDay(r.day, today))).length;
+  const duplicate = (r: Row) => !!r.digest && !r.keepCopy && rows.find((x) => x.digest === r.digest) !== r;
+  const missing = rows.filter(
+    (r) => r.ready && (r.error || duplicate(r) || !captureDay(r.day, today)),
+  ).length;
   async function save() {
     if (pending || missing || saving) return;
     setSaving(true);
@@ -137,6 +150,18 @@ export function PhotoBatch({
           </div>
           <div className="min-w-0 flex-1 space-y-2">
             <p className="text-caption truncate">{r.file.name}</p>
+            {duplicate(r) && (
+              <p className="text-caption text-status-warn">
+                Duplicate in this batch. Remove it or{' '}
+                <button
+                  className="text-action underline min-h-[44px]"
+                  onClick={() => update(r.file, { keepCopy: true })}
+                >
+                  keep both
+                </button>
+                .
+              </p>
+            )}
             {r.error ? (
               <p className="text-caption text-status-bad">{r.error}</p>
             ) : (

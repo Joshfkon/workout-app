@@ -5,6 +5,7 @@ import { IconCamera, IconPhoto, IconChevronRight } from '@tabler/icons-react';
 import { Button } from '@/components/ui';
 import { HealthSources } from '@/components/learn/HealthSources';
 import { MonthlyReport } from '@/components/insights/MonthlyReport';
+import { LongView } from '@/components/insights/LongView';
 import { useTrainingReview } from '@/hooks/useTrainingReview';
 import { useUserPreferences } from '@/hooks/useUserPreferences';
 import { useAuthUser } from '@/hooks/useAuthUser';
@@ -37,7 +38,7 @@ export default function Insights() {
     );
   return <Report key={q.data.user} data={q.data} />;
 }
-const tabs = ['Coach', 'My lifts', 'Monthly'];
+const tabs = ['Coach', 'My lifts', 'Monthly', '12 weeks'];
 type Muscle = ReturnType<typeof reviewTraining>['muscles'][number];
 
 function History({ rows }: { rows?: ReturnType<typeof responseHistory>[number] }) {
@@ -96,7 +97,7 @@ function Report({ data }: { data: ReviewData }) {
         <p className="text-caption font-semibold uppercase tracking-widest text-action">HyperTrack</p>
         <h1 className="text-large-title font-bold tracking-tight">Training review</h1>
       </header>
-      <nav className="grid grid-cols-3 p-1 rounded-xl bg-fill gap-1">
+      <nav className="grid grid-cols-4 p-1 rounded-xl bg-fill gap-1">
         {tabs.map((t, i) => (
           <button
             key={t}
@@ -257,7 +258,11 @@ function Report({ data }: { data: ReviewData }) {
             confirm.
           </p>
           {r.muscles.map((m) => (
-            <section key={m.group} className="rounded-card bg-card p-4 space-y-2">
+            <section
+              key={m.group}
+              id={'review-' + m.group}
+              className="rounded-card bg-card p-4 space-y-2 scroll-mt-20"
+            >
               <div className="flex justify-between gap-2 items-center">
                 <h3 className="capitalize text-headline font-semibold">{m.group}</h3>
                 <span className="text-caption text-ink-2">{m.confidence} confidence</span>
@@ -402,6 +407,21 @@ function Report({ data }: { data: ReviewData }) {
         </>
       )}
       {tab === 2 && <MonthlyReport data={data} unit={unit} />}
+      {tab === 3 && (
+        <LongView
+          data={data}
+          today={today}
+          format={showWeight}
+          trial={!!trial}
+          review={(group) => {
+            setPreview(r.muscles.find((m) => m.group === group) ?? null);
+            setTab(0);
+            requestAnimationFrame(() =>
+              document.getElementById('review-' + group)?.scrollIntoView({ block: 'start' }),
+            );
+          }}
+        />
+      )}
       <div className="rounded-card divide-y divide-sep bg-card px-4">
         <Link href="/dashboard/form-review" className="flex items-center gap-3 py-4 font-medium">
           <IconCamera /> Video form review <IconChevronRight className="ml-auto" />

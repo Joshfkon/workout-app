@@ -1,4 +1,5 @@
 import Foundation
+import LocalAuthentication
 import Capacitor
 import WidgetKit
 #if canImport(ActivityKit)
@@ -14,11 +15,38 @@ public class HyperTrackNativePlugin: CAPPlugin, CAPBridgedPlugin {
     public let identifier = "HyperTrackNativePlugin"
     public let jsName = "HyperTrackNative"
     public let pluginMethods: [CAPPluginMethod] = [
+        CAPPluginMethod(name: "photoLockStatus", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "authenticatePhotos", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "startRestTimer", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "updateRestTimer", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "endRestTimer", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "setWidgetData", returnType: CAPPluginReturnPromise),
     ]
+
+    static let photoLockKey = "hypertrack.photoLock.enabled"
+
+    @objc func photoLockStatus(_ call: CAPPluginCall) {
+        call.resolve(["enabled": UserDefaults.standard.bool(forKey: Self.photoLockKey)])
+    }
+
+    @objc func authenticatePhotos(_ call: CAPPluginCall) {
+        let context = LAContext()
+        let requested = call.getBool("enabled")
+        guard context.canEvaluatePolicy(.deviceOwnerAuthentication, error: nil) else {
+            call.reject("Device authentication unavailable")
+            return
+        }
+        let reason = requested == nil ? "View your progress photos" : "Change your progress photo lock"
+        context.evaluatePolicy(.deviceOwnerAuthentication, localizedReason: reason) { ok, _ in
+            DispatchQueue.main.async {
+                guard ok else { call.reject("Authentication cancelled"); return }
+                if let requested {
+                    UserDefaults.standard.set(requested, forKey: HyperTrackNativePlugin.photoLockKey)
+                }
+                call.resolve(["enabled": UserDefaults.standard.bool(forKey: HyperTrackNativePlugin.photoLockKey)])
+            }
+        }
+    }
 
     // MARK: Live Activity
 
