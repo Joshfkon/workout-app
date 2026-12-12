@@ -1,12 +1,21 @@
 'use client';
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { MorphPlayback, PhotoStill } from './MorphPlayback';
 import { IconPhoto, IconChevronRight } from '@tabler/icons-react';
 import { useQuery } from '@tanstack/react-query';
 import { Button, Modal } from '@/components/ui';
 import type { ProgressPhoto } from '@/types/schema';
 import { alignProgressPhotos } from '@/lib/alignProgressPhotos';
 import { loadReview } from '@/hooks/useTrainingReview';
-import { timeline, photoView, views, type View, type Crop } from '@/services/photoTimeline';
+import {
+  layoutTimeline,
+  defaultPose,
+  timeline,
+  photoView,
+  views,
+  type View,
+  type Crop,
+} from '@/services/photoTimeline';
 import { shiftDay, collect, context } from '@/services/trainingReview';
 import { savePrivateFile } from '@/lib/images/savePrivateFile';
 type Props = { user: string; photos: ProgressPhoto[]; urls: Record<string, string>; unit: 'kg' | 'lb' };
@@ -35,6 +44,27 @@ export function TimeMachine(props: Props) {
     </>
   );
 }
+function PhotoStats({
+  kg,
+  recent,
+  fat,
+  weight,
+}: {
+  kg: number | null;
+  recent?: number | null;
+  fat: number | null;
+  weight: (kg: number) => string;
+}) {
+  const label =
+    kg != null ? weight(kg) : recent != null ? weight(recent) + ' (recent)' : 'No weight logged';
+  return (
+    <p>
+      {label}
+      {fat != null ? ' · ' + fat + '% body fat' : ''}
+    </p>
+  );
+}
+
 function Timeline({ user, photos, urls, unit }: Props) {
   const ordered = useMemo(
     () =>
@@ -62,11 +92,17 @@ function Timeline({ user, photos, urls, unit }: Props) {
     } catch {}
     return () => job.current?.abort();
   }, [key]);
+  const available = useMemo(
+    () => (aligned ? ordered.filter((p) => crops[p.id]) : ordered),
+    [ordered, crops, aligned],
+  );
   const frames = useMemo(
-    () => timeline(ordered, urls, { ...inferred, ...custom }, aligned ? crops : {}, mode),
-    [ordered, urls, inferred, custom, crops, aligned, mode],
+    () => timeline(available, urls, { ...inferred, ...custom }, aligned ? crops : {}, mode),
+    [available, urls, inferred, custom, crops, aligned, mode],
   );
   const frame = frames[index];
+  const slots = useMemo(() => layoutTimeline(frames), [frames])[index] ?? [];
+  const columns = slots.length;
   const start = shiftDay(photos[photos.length - 1].photoDate, -27),
     end = photos[0].photoDate;
   const { data, isError } = useQuery({
@@ -93,14 +129,6 @@ function Timeline({ user, photos, urls, unit }: Props) {
     .filter((s) => frame && s.day >= shiftDay(frame.day, -27) && s.day <= frame.day)
     .sort((a, b) => b.kg - a.kg || b.count - a.count)[0];
   const weight = (kg: number) => Number((kg * (unit === 'lb' ? 2.20462 : 1)).toFixed(1)) + ' ' + unit;
-  useEffect(() => {
-    if (!playing) return;
-    const timer = setTimeout(() => {
-      if (index >= frames.length - 1) setPlaying(false);
-      else setIndex(index + 1);
-    }, 850);
-    return () => clearTimeout(timer);
-  }, [playing, index, frames.length]);
   async function run(kind: 'ai' | 'export') {
     setPlaying(false);
     setMessage('');
@@ -121,13 +149,16 @@ function Timeline({ user, photos, urls, unit }: Props) {
         if (controller.signal.aborted) return;
         setInferred(labels);
         setIndex(0);
-        setMode('All');
         if (result) {
           setCrops(Object.fromEntries(ordered.map((p, i) => [p.id, result[i]])));
           setAligned(true);
+          const matched = ordered.filter((_, i) => result[i]);
+          if (mode === 'All') setMode(defaultPose(matched, { ...labels, ...custom }));
           setMessage(
-            result.filter(Boolean).length +
-              ' aligned. Uncertain frames keep original framing. Check views for mirrored photos.',
+            matched.length +
+              ' aligned · ' +
+              (ordered.length - matched.length) +
+              ' skipped. Play to morph matching poses. Choose All to review labels.',
           );
         } else setMessage('Need two clear standing photos to align. Check the view labels.');
       } else {
@@ -180,7 +211,16 @@ function Timeline({ user, photos, urls, unit }: Props) {
           {progress ? 'Cancel' : 'AI match'}
         </Button>
         {Object.keys(crops).length > 0 && (
-          <button className="text-action" disabled={!!progress} onClick={() => setAligned(!aligned)}>
+          <button
+            className="text-action"
+            disabled={!!progress}
+            onClick={() => {
+              setIndex(0);
+              setPlaying(false);
+              setAligned(!aligned);
+              setMessage('');
+            }}
+          >
             {aligned ? 'Originals' : 'Aligned'}
           </button>
         )}
@@ -191,42 +231,68 @@ function Timeline({ user, photos, urls, unit }: Props) {
         <p>No matching photos. Choose All to label views or try AI match.</p>
       ) : (
         <>
-          <div className="flex gap-1 justify-center">
-            {frame.photos.map((p) => (
-              <div key={p.id} className="min-w-0 flex-1 max-w-[33vh]">
-                <div className="relative aspect-[3/4] overflow-hidden rounded-xl bg-black">
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img
-                    alt={p.view + ' ' + frame.day}
-                    src={p.url}
-                    className={p.crop ? 'absolute max-w-none' : 'w-full h-full object-contain'}
-                    style={p.crop ?? undefined}
-                  />
-                </div>
-                <select
-                  aria-label={'Pose on ' + frame.day}
-                  className="rounded-lg bg-fill p-2 w-full"
-                  value={p.view}
-                  disabled={!!progress}
-                  onChange={(e) => {
-                    const next = { ...custom, [p.id]: e.target.value as View };
-                    setCustom(next);
-                    setMode('All');
-                    setPlaying(false);
-                    setIndex(ordered.findIndex((o) => o.id === p.id));
-                    try {
-                      localStorage.setItem(key, JSON.stringify(next));
-                    } catch {
-                      setMessage('Changes last until this view closes.');
-                    }
-                  }}
+          <div className="mx-auto w-full" style={{ maxWidth: 33 * columns + 'vh' }}>
+            <div
+              className="relative overflow-hidden rounded-xl bg-fill flex justify-center"
+              style={{ aspectRatio: 3 * columns + ' / 4' }}
+            >
+              {slots.map((p) => (
+                <div
+                  key={p.view}
+                  style={{ width: 100 / columns + '%' }}
+                  className="relative overflow-hidden"
                 >
-                  {views.map((v) => (
-                    <option key={v}>{v}</option>
-                  ))}
-                </select>
-              </div>
-            ))}
+                  {p.missing ? (
+                    <div className="absolute inset-0 blur-xl scale-125" aria-hidden>
+                      <PhotoStill photo={{ ...p, crop: null }} alt="" />
+                    </div>
+                  ) : (
+                    <PhotoStill photo={p} alt={p.view + ' ' + frame.day} />
+                  )}
+                </div>
+              ))}
+              {playing && (
+                <MorphPlayback
+                  frames={frames}
+                  index={index}
+                  setIndex={setIndex}
+                  setPlaying={setPlaying}
+                  setMessage={setMessage}
+                />
+              )}
+            </div>
+            <div className="flex justify-center">
+              {slots.map((p) => (
+                <div key={p.view} style={{ width: 100 / columns + '%' }} className="min-w-0">
+                  {p.missing ? (
+                    <p className="p-2 text-caption text-ink-2">{p.view} · No photo</p>
+                  ) : (
+                    <select
+                      aria-label={'Pose on ' + frame.day}
+                      className="rounded-lg bg-fill p-2 w-full"
+                      value={p.view}
+                      disabled={!!progress}
+                      onChange={(e) => {
+                        const next = { ...custom, [p.id]: e.target.value as View };
+                        setCustom(next);
+                        setMode('All');
+                        setPlaying(false);
+                        setIndex(available.findIndex((o) => o.id === p.id));
+                        try {
+                          localStorage.setItem(key, JSON.stringify(next));
+                        } catch {
+                          setMessage('Changes last until this view closes.');
+                        }
+                      }}
+                    >
+                      {views.map((v) => (
+                        <option key={v}>{v}</option>
+                      ))}
+                    </select>
+                  )}
+                </div>
+              ))}
+            </div>
           </div>
           <div className="flex gap-3 items-center">
             <Button
@@ -258,14 +324,7 @@ function Timeline({ user, photos, urls, unit }: Props) {
           <h3 className="text-headline font-semibold capitalize">
             {frame.day} · {period?.phase ?? 'Progress'}
           </h3>
-          <p>
-            {frame.weight != null
-              ? weight(frame.weight)
-              : period?.weight != null
-                ? weight(period.weight) + ' (recent)'
-                : 'No weight logged'}
-            {frame.fat != null ? ' · ' + frame.fat + '% body fat' : ''}
-          </p>
+          <PhotoStats weight={weight} kg={frame.weight} recent={period?.weight} fat={frame.fat} />
           {period && (
             <div className="p-3 space-y-2 bg-fill rounded-xl">
               <p className="text-caption">
@@ -311,9 +370,9 @@ function Timeline({ user, photos, urls, unit }: Props) {
             Export {frames.length} frames
           </Button>
           <p className="text-caption text-ink-2">
-            Video includes your selected photos, dates and view labels. Keep the app open. AI matching runs
-            on device. Label corrections stay on this device. Synced mode uses the latest labeled photo per
-            view on each day.
+            Use AI match and pick one view for the smoothest morph. Pause to see a real photo. Matching runs
+            on device. Your originals stay unchanged. Video includes dates and view labels. Keep the app
+            open during export.
           </p>
         </>
       )}
