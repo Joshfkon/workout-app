@@ -268,6 +268,9 @@ function computeHistoryFromBlocks(
     calibrationNote = scoped.calibrationNote;
   }
 
+  // Other gyms must not spend this gym's ten history slots.
+  historyBlocks = selectRecentSignalBlocks(historyBlocks, HISTORY_SESSIONS_PER_EXERCISE);
+
   // A local-scope exercise with no history at all (all blocks scoped away)
   // degrades to the empty-history shape rather than reading another location.
   if (historyBlocks.length === 0) {
@@ -464,7 +467,7 @@ function computeHistoryFromBlocks(
       bestQualifyingE1RM(anchorCandidates),
       estimatedFromOtherLocation
     ),
-    personalRecord: withPrBaseline(personalRecord, liftedSets),
+    personalRecord: estimatedFromOtherLocation ? null : withPrBaseline(personalRecord, liftedSets),
     totalSessions,
     estimableSetCount,
     inestimableSetCount,
@@ -572,10 +575,6 @@ export function buildExerciseHistories(
   for (const [exerciseId, allBlocks] of Object.entries(groupedByExercise)) {
     // An exercise whose blocks ALL lack signal still gets its (empty-shape)
     // entry — same as before, so callers don't refetch it mid-session.
-    const historyBlocks = selectRecentSignalBlocks(
-      allBlocks,
-      HISTORY_SESSIONS_PER_EXERCISE
-    );
     const scopeConfig: HistoryScopeConfig | undefined = scopeOptions
       ? {
           scope: scopeOptions.scopeForExercise(exerciseId),
@@ -589,7 +588,7 @@ export function buildExerciseHistories(
         }
       : undefined;
     histories[exerciseId] = computeHistoryFromBlocks(
-      historyBlocks,
+      allBlocks,
       scopeConfig,
       modalityByExercise?.[exerciseId]
     );
@@ -661,10 +660,7 @@ export async function fetchExerciseHistory(
     return null;
   }
 
-  const blocks = selectRecentSignalBlocks(
-    historyBlocks as HistoryBlockRow[],
-    HISTORY_SESSIONS_PER_EXERCISE
-  );
+  const blocks = historyBlocks as HistoryBlockRow[];
   const scopeConfig: HistoryScopeConfig | undefined = scope
     ? {
         scope: scope.progressionScope,

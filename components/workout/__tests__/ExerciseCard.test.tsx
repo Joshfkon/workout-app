@@ -974,7 +974,7 @@ describe('ExerciseCard', () => {
           reps: 10,
           rpe: 7.5, // rirToRpe(2)
           setType: 'normal',
-          feedback: expect.objectContaining({ repsInTank: 2, form: 'clean' }),
+          feedback: expect.objectContaining({ repsInTank: 2, form: 'clean', rirSource: 'target' }),
         })
       );
     });

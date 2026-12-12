@@ -85,7 +85,9 @@
  *       reps the session-start seed inverts the canonical (Brzycki) anchor
  *       with Brzycki instead of pricing it low through inverse Epley.
  */
-export const SUGGESTION_ENGINE_VERSION = 10;
+// v11 distinguishes untouched effort targets and scopes machine history
+// before trimming the recent-session window.
+export const SUGGESTION_ENGINE_VERSION = 11;
 
 // ============================================================
 // SET ROLES (Phase 2)

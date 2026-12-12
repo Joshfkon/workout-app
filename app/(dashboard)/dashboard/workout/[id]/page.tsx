@@ -1268,7 +1268,7 @@ export default function WorkoutPage() {
       if (!capture || loggedRir === null) continue;
       // An untouched sensor RIR prefill IS the velocity reading: crossing it
       // against velocity would only ever agree, so the coach gets no RIR.
-      const coachRir = set.feedback?.rirSource === 'sensor' ? null : loggedRir;
+      const coachRir = set.feedback?.rirSource ? null : loggedRir;
       const block = blocks.find((b) => b.id === set.exerciseBlockId);
       const lastSession = capture.calibrationId
         ? motionHistory.lastSession[capture.calibrationId]?.find((h) => h.setNumber === set.setNumber)

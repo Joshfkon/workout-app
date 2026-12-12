@@ -73,6 +73,8 @@ import {
   HISTORY_BLOCK_FETCH_LIMIT,
 } from '@/services/suggestionEngine/constants';
 import { selectRecentSignalBlocks } from '@/services/suggestionEngine/historyWindow';
+import { deriveProgressionScope, resolveLegacyLocationAttribution, scopeHistorySets,
+  softenOtherLocationEstimate, type ProgressionScope } from '@/services/progressionScope';
 import { recommendSeedForSlot, type PrevSessionSet } from '@/services/setRecommender';
 import { rpeToRir, toLegacyMuscleGroup } from '@/types/schema';
 import type {
@@ -267,6 +269,10 @@ const isUuid = (v: unknown): v is string =>
 /** Row shape of the per-exercise direct-history query below. */
 interface DirectHistoryRow {
   id: string;
+  name?: string;
+  equipment_required?: string[];
+  progression_scope_override?: ProgressionScope | null;
+  is_bodyweight?: boolean;
   exercise_blocks:
     | {
         workout_sessions: {
@@ -276,6 +282,7 @@ interface DirectHistoryRow {
         } | null;
         set_logs:
           | {
+              location_id?: string | null;
               weight_kg: number | null;
               reps: number | null;
               rpe: number | null;
@@ -397,7 +404,8 @@ function recentSessionsFromHistoryRow(row: DirectHistoryRow): {
 async function fetchDirectHistoryAnchors(
   supabase: SupabaseClient,
   userId: string,
-  exerciseIds: string[]
+  exerciseIds: string[],
+  currentLocationId: string | null
 ): Promise<Map<string, DirectHistorySummary>> {
   const anchors = new Map<string, DirectHistorySummary>();
   if (exerciseIds.length === 0) return anchors;
@@ -406,7 +414,7 @@ async function fetchDirectHistoryAnchors(
       .from('exercises')
       .select(
         `
-        id,
+        id, name, equipment_required, progression_scope_override, is_bodyweight,
         exercise_blocks (
           workout_sessions!inner (
             id,
@@ -414,6 +422,7 @@ async function fetchDirectHistoryAnchors(
             is_deload
           ),
           set_logs!inner (
+            location_id,
             weight_kg,
             reps,
             rpe,
@@ -442,17 +451,39 @@ async function fetchDirectHistoryAnchors(
 
     // (The generated client types infer to-one embeds as arrays — cast via
     // unknown to the runtime shape, same convention as the workout page.)
-    for (const rawRow of data as unknown as DirectHistoryRow[]) {
+    const history = data as unknown as DirectHistoryRow[];
+    const counts: Record<string, number> = {};
+    for (const exercise of history) {
+      for (const block of exercise.exercise_blocks ?? []) {
+        for (const set of block.set_logs ?? []) {
+          if (!set.is_warmup && set.location_id) counts[set.location_id] = (counts[set.location_id] ?? 0) + 1;
+        }
+      }
+    }
+    const legacy = resolveLegacyLocationAttribution(counts);
+    for (const rawRow of history) {
+      const blocks = (rawRow.exercise_blocks ?? []).filter(b => !b.workout_sessions?.is_deload);
+      const scope = deriveProgressionScope({ equipmentRequired: rawRow.equipment_required,
+        name: rawRow.name, scopeOverride: rawRow.progression_scope_override, isBodyweight: rawRow.is_bodyweight });
+      const located = blocks.flatMap(b => (b.set_logs ?? []).filter(s => !s.is_warmup)
+        .map(set => ({ locationId: set.location_id ?? null, set })));
+      const scoped = scopeHistorySets(located, { scope, currentLocationId, legacy });
+      const keep = new Set(scoped.sets);
       const row: DirectHistoryRow = {
         ...rawRow,
         exercise_blocks: selectRecentSignalBlocks(
-          rawRow.exercise_blocks ?? [],
+          blocks.map(b => ({ ...b, set_logs: (b.set_logs ?? []).filter(s => keep.has(s)) })),
           HISTORY_SESSIONS_PER_EXERCISE
         ),
       };
-      const anchorE1RMKg = bestQualifyingE1RM(anchorCandidatesFromHistoryRow(row));
+      const anchorE1RMKg = softenOtherLocationEstimate(
+        bestQualifyingE1RM(anchorCandidatesFromHistoryRow(row)), scoped.estimatedFromOtherLocation
+      );
       if (anchorE1RMKg > 0) {
-        anchors.set(row.id, { anchorE1RMKg, ...recentSessionsFromHistoryRow(row) });
+        // A different machine can seed an estimate, never a bump or clamp.
+        anchors.set(row.id, scoped.estimatedFromOtherLocation
+          ? { anchorE1RMKg, recentWorkingWeightKg: 0, prevSessionSets: [], priorSessionSets: [] }
+          : { anchorE1RMKg, ...recentSessionsFromHistoryRow(row) });
       }
     }
   } catch {
@@ -781,7 +812,7 @@ export async function startMesocycleWorkoutSession(
     const directAnchors = await fetchDirectHistoryAnchors(supabase, user.id, [
       ...uuidIds,
       ...nameResolvedIds,
-    ]);
+    ], defaultLocationId);
 
     // USE PROGRAM_DATA: Create exercise blocks from pre-calculated program
     for (let exerciseIndex = 0; exerciseIndex < exercisesWithOverrides.length; exerciseIndex++) {

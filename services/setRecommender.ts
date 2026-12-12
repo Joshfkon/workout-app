@@ -298,8 +298,11 @@ export interface SetRecommendation {
 /** True when a set's reps-in-reserve was rated (RIR chip or RPE), not defaulted. */
 export function isRirLogged(set: {
   rpe?: number | null;
-  feedback?: { repsInTank?: number | null } | null;
+  feedback?: { repsInTank?: number | null; rirSource?: string } | null;
 }): boolean {
+  // The logger also fills RPE from the preset, so checking RPE alone
+  // would mistake the plan for a measurement.
+  if (set.feedback?.rirSource === 'target') return false;
   return set.feedback?.repsInTank != null || set.rpe != null;
 }
 

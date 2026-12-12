@@ -24,6 +24,7 @@ import { MUSCLE_GROUPS } from '@/types/schema';
 import { ENHANCED_MRV_MULTIPLIERS, ENHANCED_MAV_MULTIPLIER, type CoarseMuscle } from '@/services/volumeBands';
 import { estimateE1RM } from '@/lib/utils';
 import { uniformSeriesSlope } from '@/services/shared/trend';
+import { matchedEffort, type EffortSamples } from './weeklyEffort';
 import { now as clockNow } from '@/lib/clock';
 
 // ============================================
@@ -55,6 +56,7 @@ export interface MuscleVolumeData {
   // Performance metrics
   totalVolume: number;           // Sets × reps × weight
   averageRIR: number;
+  effortByExercise?: EffortSamples;
   averageFormScore: number;      // 1.0 = clean, 0.5 = some_breakdown, 0 = ugly
 
   // Progression tracking
@@ -816,16 +818,14 @@ export function calculateRirDrift(
     return { drift: 0, significance: 'normal' };
   }
 
-  // Compare first week to last week
-  const firstWeek = muscleData[0];
-  const lastWeek = muscleData[muscleData.length - 1];
-
-  // Average RIR across exercises
-  const drift = firstWeek.averageRIR - lastWeek.averageRIR;
-
-  // Also check mid-point to see if it's progressive
-  const midWeek = muscleData[Math.floor(muscleData.length / 2)];
-  const isProgressive = midWeek.averageRIR < firstWeek.averageRIR;
+  // Retain the legacy path for stored aggregates only. With live logs,
+  // absence of comparable observations is not a fatigue signal.
+  const values = muscleData.some(week => week.effortByExercise !== undefined)
+    ? matchedEffort(muscleData.map(week => week.effortByExercise ?? {}))
+    : muscleData.map(week => week.averageRIR);
+  if (!values) return { drift: 0, significance: 'normal' };
+  const drift = values[0] - values[values.length - 1];
+  const isProgressive = values[Math.floor(values.length / 2)] < values[0];
 
   let significance: RirDriftResult['significance'] = 'normal';
 
@@ -1331,8 +1331,8 @@ export function assessCurrentFatigueStatus(
         muscle: muscle as MuscleGroup,
         type: 'rir_drift',
         severity: 'alert',
-        message: `Significant fatigue accumulation detected for ${muscle}`,
-        suggestion: 'Consider reducing volume by 2-3 sets or taking a deload week'
+        message: `Recent ${muscle} sets are feeling harder relative to plan`,
+        suggestion: 'Check load, rest and recovery. If performance also declines, consider a lighter week.'
       });
     }
 

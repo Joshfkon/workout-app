@@ -92,9 +92,10 @@ export interface SetFeedback {
    * the lifter touching a chip. Such a set is never a label for the
    * velocity → RIR fit (it would learn from its own output), and the
    * motion coach doesn't cross-check it against velocity. Absent = the
-   * lifter's own pick. Dropped whenever the RIR is edited.
+   * lifter's own pick or a legacy log. 'target' marks an untouched
+   * prescription. Dropped whenever the RIR is edited.
    */
-  rirSource?: 'sensor';
+  rirSource?: 'sensor' | 'target';
   /**
    * What the app expected for this set when it was logged: reps at the
    * suggested load (components/workout/setPrediction). Display only — the
