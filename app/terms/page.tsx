@@ -7,7 +7,7 @@ export const metadata: Metadata = {
 };
 
 // Update this whenever the terms change.
-const LAST_UPDATED = 'December 4, 2026';
+const LAST_UPDATED = 'December 13, 2026';
 const CONTACT_EMAIL = 'support@hypertrack.app';
 
 export default function TermsOfServicePage() {
@@ -87,14 +87,30 @@ export default function TermsOfServicePage() {
 
           <Section title="5. Subscriptions &amp; Billing">
             <p>
-              The Service offers free and paid subscription tiers. Paid subscriptions are sold and
-              billed through our website using our payment processor, Stripe; our mobile apps do not
-              sell subscriptions. Paid plans renew automatically at the end of each billing period
-              until canceled.
+              HyperTrack offers a Free plan and monthly or yearly Pro and Elite subscriptions.
+              Apple bills App Store purchases through your Apple Account. Stripe processes
+              purchases on our website. Paid subscriptions renew automatically for the selected
+              billing period until canceled.
+            </p>
+            <p>
+              The 14-day Elite trial included with signup requires no payment method. When it ends,
+              you return to the Free plan without a charge unless you choose a paid subscription.
             </p>
             <ul className="list-disc pl-6 space-y-1.5">
-              <li>You can cancel at any time; access continues until the end of the current billing period.</li>
-              <li>Free trials, if offered, convert to a paid subscription unless canceled before the trial ends.</li>
+              <li>
+                Apple charges your Apple Account when you confirm a purchase. To prevent renewal,
+                cancel at least 24 hours before the end of the current period in
+                {' '}<a href="https://apps.apple.com/account/subscriptions" className="underline">Apple subscriptions</a>.
+                Deleting your HyperTrack account does not cancel Apple billing.
+              </li>
+              <li>
+                You can manage a web subscription in your account settings on the website.
+                Deleting your HyperTrack account cancels subscriptions billed through Stripe.
+              </li>
+              <li>
+                If you cancel renewal and keep your account, you retain access until the end of
+                the paid period. Deleting your account ends access immediately.
+              </li>
               <li>Prices may change; we will give notice of changes before they take effect.</li>
               <li>Except where required by law or expressly stated, payments are non-refundable.</li>
             </ul>

@@ -27,6 +27,8 @@ interface GymLocation {
   id: string;
   name: string;
   is_default: boolean;
+  latitude?: number | null;
+  longitude?: number | null;
   icon?: string | null;
   preset_kind?: string | null;
   dumbbell_max_kg?: number | null;
@@ -59,6 +61,8 @@ export function GymEquipmentSettings() {
   const [locationPreset, setLocationPreset] = useState<LocationPreset | null>(null);
   const [dumbbellMax, setDumbbellMax] = useState('');
   const [isDeletingLocation, setIsDeletingLocation] = useState(false);
+  const [forgettingPosition, setForgettingPosition] = useState(false);
+  const [positionNotice, setPositionNotice] = useState('');
   const [openLocationMenuId, setOpenLocationMenuId] = useState<string | null>(null);
 
   const supabase = createUntypedClient();
@@ -437,6 +441,31 @@ export function GymEquipmentSettings() {
     }
   }
 
+  async function forgetCoordinates(location: GymLocation) {
+    if (!confirm(`Forget the saved coordinates for ${location.name}? Your gym, equipment and workout history will stay. To prevent new readings, turn off location access in device settings.`)) return;
+    setForgettingPosition(true);
+    setPositionNotice('');
+    try {
+      const { data: { user } } = await supabase.auth.getUser();
+      if (!user) throw new Error('Sign-in required');
+      const { data, error } = await supabase.from('gym_locations')
+        .update({ latitude: null, longitude: null })
+        .eq('id', location.id)
+        .eq('user_id', user.id)
+        .select('id')
+        .single();
+      if (error || data?.id !== location.id) throw new Error('Update failed');
+      setLocations((previous) => previous.map((gym) =>
+        gym.id === location.id ? { ...gym, latitude: null, longitude: null } : gym
+      ));
+      setPositionNotice(`Saved coordinates removed for ${location.name}.`);
+    } catch {
+      setPositionNotice('Could not remove the saved coordinates. Please try again.');
+    } finally {
+      setForgettingPosition(false);
+    }
+  }
+
   async function handleDeleteLocation(locationId: string) {
     if (!confirm('Are you sure you want to delete this location? All equipment preferences for this location will be lost.')) {
       return;
@@ -562,6 +591,7 @@ export function GymEquipmentSettings() {
               </Button>
             </div>
             
+            {positionNotice && <p role="status" className="text-body text-ink-2">{positionNotice}</p>}
             <div className="flex gap-2 flex-wrap">
               {locations.length === 0 && (
                 <p className="text-body text-ink-2">
@@ -595,6 +625,8 @@ export function GymEquipmentSettings() {
                     
                     {/* Location actions menu button */}
                     <button
+                      aria-label={`Options for ${location.name}`}
+                      aria-expanded={openLocationMenuId === location.id}
                       onClick={(e) => {
                         e.stopPropagation();
                         setOpenLocationMenuId(openLocationMenuId === location.id ? null : location.id);
@@ -637,6 +669,19 @@ export function GymEquipmentSettings() {
                         >
                           Edit
                         </button>
+                        {(location.latitude != null || location.longitude != null) && (
+                          <button
+                            type="button"
+                            className="w-full text-left px-3 py-2 text-caption text-ink-2 hover:bg-sep rounded"
+                            disabled={forgettingPosition}
+                            onClick={() => {
+                              setOpenLocationMenuId(null);
+                              void forgetCoordinates(location);
+                            }}
+                          >
+                            Forget coordinates
+                          </button>
+                        )}
                       {locations.length > 1 && location.id !== 'fallback' && (
                         <button
                           onClick={(e) => {

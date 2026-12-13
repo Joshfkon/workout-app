@@ -7,7 +7,7 @@ export const metadata: Metadata = {
 };
 
 // Update this whenever the policy changes.
-const LAST_UPDATED = 'December 9, 2026';
+const LAST_UPDATED = 'December 13, 2026';
 const CONTACT_EMAIL = 'privacy@hypertrack.app';
 
 export default function PrivacyPolicyPage() {
@@ -79,11 +79,22 @@ export default function PrivacyPolicyPage() {
 
             <SubHeading>Location (optional)</SubHeading>
             <p>
-              If you grant location permission, we use your approximate location only to suggest which
-              gym you are training at when you use the machine weight location picker. This helps keep
-              machine weight records organized by gym. We do not track your location in the background,
-              sell location data, or use it for any purpose other than gym suggestions. If you deny
-              permission, the location picker still works—it just won&rsquo;t sort gyms by proximity.
+              With your permission, HyperTrack uses your approximate or precise location while you
+              use the app to suggest nearby gyms and automatically select a gym for your workout.
+              This keeps machine weight recommendations tied to the gym where you train.
+            </p>
+            <p>
+              When you confirm a gym or log a set, we may save its latitude and longitude on our
+              servers with that gym in your account. If you train at home, these coordinates may
+              identify your home. We use them to recognize the gym on future visits. We do not
+              collect location in the background, sell it, or use it for advertising or tracking
+              across apps and websites.
+            </p>
+            <p>
+              You can always select a gym manually. Turning off location access in your device
+              settings stops new readings. To remove saved coordinates while keeping your gym and
+              workout history, open <em>Settings → Training → Gym equipment &amp; locations</em>,
+              open the gym menu and choose <em>Forget coordinates</em>.
             </p>
 
             <SubHeading>Social information (optional)</SubHeading>
@@ -143,7 +154,8 @@ export default function PrivacyPolicyPage() {
             </p>
             <ul className="list-disc pl-6 space-y-1.5">
               <li><strong>Supabase</strong> — database, authentication, and file storage;</li>
-              <li><strong>Stripe</strong> — subscription payments (web only);</li>
+              <li><strong>Stripe</strong> — subscription payments on the web;</li>
+              <li><strong>Apple</strong> — App Store subscriptions and purchase verification;</li>
               <li><strong>Anthropic</strong> — AI features you choose to use, such as AI coaching, plan reviews, nutrition estimates, food-label help, progress-photo estimates, and exercise generation;</li>
               <li><strong>Fitbit, Apple HealthKit, Google Fit</strong> — wearable integrations you choose to connect;</li>
               <li><strong>Food databases</strong> (such as USDA FoodData Central, Open Food Facts, and FatSecret) — to look up nutrition information for foods you search.</li>
