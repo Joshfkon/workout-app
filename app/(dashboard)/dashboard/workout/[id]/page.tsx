@@ -243,14 +243,14 @@ import {
   type ProgressionScope,
 } from '@/services/progressionScope';
 import { updateBlockLocation, updateSessionLocation } from '@/lib/training/sessionLocation';
-import { getCurrentPositionSafe, type PositionFix } from '@/lib/geo/currentPosition';
+import { getGymPosition, type PositionFix } from '@/lib/geo/currentPosition';
 import { rankGymsByDistance } from '@/services/gymProximity';
 import {
   AUTO_SELECT_MAX_ACCURACY_M,
   chooseAutoGym,
   shouldLearnGymPosition,
 } from '@/services/gymAutoSelect';
-import { wasGymChosen } from '@/lib/geo/gymChoice';
+import { markGymChosen, wasGymChosen } from '@/lib/geo/gymChoice';
 import {
   LocationPickerSheet,
   type LocationPickerScope,
@@ -452,6 +452,7 @@ function buildHistoryScopeOptions(
 
   return {
     currentLocationId: sessionLocationId,
+    confirmedOnly: true,
     scopeForExercise: (id) => scopeByExercise.get(id) ?? 'global',
     locationForExercise: (id) => overrideByExercise.get(id) ?? null,
   };
@@ -879,6 +880,7 @@ export default function WorkoutPage() {
   // computed, not raw rows), so they aren't in the ref above and can't be
   // re-scoped from it. Their inputs are kept here so a location change
   // refetches them instead of dropping their cards' history.
+  const historyRevisionRef = useRef(0);
   const midSessionHistoryRef = useRef<
     Map<string, { scope: ProgressionScope; exerciseType: ExerciseType | undefined; userId: string }>
   >(new Map());
@@ -1876,9 +1878,11 @@ export default function WorkoutPage() {
                   exercise_blocks (
                     id,
                     exercise_id,
+                    location_id,
                     equipment_changed,
                     workout_sessions!inner (
                       id,
+                      location_id,
                       completed_at,
                       started_at,
                       state,
@@ -2090,8 +2094,7 @@ export default function WorkoutPage() {
 
           // Group by exercise, cap at 10 blocks each, compute E1RM/PR (./_lib/suggestions).
           // With a known location, local-scope exercises are narrowed to that
-          // location's calibration track (softened fallback to other gyms on a
-          // first session there).
+          // location's confirmed calibration track.
           const histories: Record<string, ExerciseHistoryData> = buildExerciseHistories(
             allHistoryBlocks,
             buildHistoryScopeOptions(
@@ -5541,33 +5544,29 @@ export default function WorkoutPage() {
               (exercise as { progression_scope_override?: ProgressionScope | null })
                 .progression_scope_override ?? null,
           });
+          const revision = historyRevisionRef.current;
+          // Register before the first await so a GPS correction while adding
+          // a machine can request its new history and discard the old result.
+          const exerciseType = (exercise as { exercise_type?: ExerciseType | null }).exercise_type ?? undefined;
+          midSessionHistoryRef.current.set(exercise.id, {
+            scope: addedScope, exerciseType, userId: session.userId,
+          });
           const fetchedHistory = await fetchExerciseHistory(
             exercise.id,
             session.userId,
             sessionLocationId
-              ? { progressionScope: addedScope, currentLocationId: sessionLocationId }
+              ? { progressionScope: addedScope, currentLocationId: sessionLocationId, confirmedOnly: true }
               : undefined,
-            (exercise as { exercise_type?: ExerciseType | null }).exercise_type ?? undefined
+            exerciseType
           );
-          exerciseHistory = fetchedHistory ?? undefined;
-
-          // Cache the result for future use (even if null, to avoid re-fetching)
+          exerciseHistory = addedScope === 'global' || revision === historyRevisionRef.current
+            ? fetchedHistory ?? undefined
+            : undefined;
           if (exerciseHistory) {
             setExerciseHistories(prev => ({
               ...prev,
               [exercise.id]: exerciseHistory!,
             }));
-            // Remember how this was fetched: it came back already scoped to
-            // the current location, so a later location change has to refetch
-            // it rather than re-derive it from the load-time rows it isn't in.
-            if (session?.userId) {
-              midSessionHistoryRef.current.set(exercise.id, {
-                scope: addedScope,
-                exerciseType:
-                  (exercise as { exercise_type?: ExerciseType | null }).exercise_type ?? undefined,
-                userId: session.userId,
-              });
-            }
           }
         }
         const knownE1RM = exerciseHistory?.estimatedE1RM;
@@ -6385,24 +6384,27 @@ export default function WorkoutPage() {
 
   // Phone position: picks the gym automatically when the workout opens
   // (services/gymAutoSelect), learns gym positions, and ranks the picker's
-  // "Near you" list. Requested once when the workout opens (or when the
-  // picker first opens, whichever comes first) and kept for the page's life.
+  // "Near you" list. Share an in-flight request with the picker, including
+  // when the user confirms a gym before the first reading comes back.
   // Null (denied, unavailable, indoors with no fix) changes nothing: the
   // session keeps its default gym and the picker its plain list.
   const [positionFix, setPositionFix] = useState<PositionFix | null>(null);
-  const positionRequestedRef = useRef(false);
+  const positionRequest = useRef<Promise<PositionFix | null> | null>(null);
+  const readGymPosition = useCallback(() => {
+    if (!positionRequest.current) {
+      positionRequest.current = getGymPosition().finally(() => { positionRequest.current = null; });
+    }
+    return positionRequest.current;
+  }, []);
   // The user picked this workout's gym themselves (here or in the
   // pre-workout sheet): automatic selection never overrides that.
   const sessionGymChosenRef = useRef(false);
-  const autoGymCheckedRef = useRef(false);
   const gymLearnAttemptedRef = useRef(false);
   useEffect(() => {
-    if (!locationPickerTarget || positionRequestedRef.current) return;
-    positionRequestedRef.current = true;
-    void getCurrentPositionSafe().then((fix) => {
-      if (fix) setPositionFix(fix);
-    });
-  }, [locationPickerTarget]);
+    if (locationPickerTarget?.kind !== 'session') return;
+    if (positionFix && Date.now() - positionFix.takenAt <= 60_000) return;
+    void readGymPosition().then(setPositionFix);
+  }, [locationPickerTarget, positionFix, readGymPosition]);
 
   /**
    * Learn a gym's position the first time the user picks it with a usable
@@ -6422,17 +6424,20 @@ export default function WorkoutPage() {
     locationId: string | null,
     options: { overwrite?: boolean } = {}
   ) => {
-    if (!locationId || !positionFix) return;
-    if (Date.now() - positionFix.takenAt > 10 * 60 * 1000) return;
-    if (positionFix.accuracyM > 500) return;
+    if (!locationId) return;
+    const fix = options.overwrite && positionRequest.current
+      ? await positionRequest.current
+      : positionFix;
+    if (!fix || Date.now() - fix.takenAt > 10 * 60 * 1000) return;
+    if (fix.accuracyM > AUTO_SELECT_MAX_ACCURACY_M) return;
     // An explicit pick with an accurate fix may CORRECT a learned position:
     // automatic selection relies on these coordinates, and a wrong one would
     // otherwise mis-pick that gym forever.
-    const overwrite = options.overwrite && positionFix.accuracyM <= AUTO_SELECT_MAX_ACCURACY_M;
+    const overwrite = options.overwrite;
     const supabase = createUntypedClient();
     let update = supabase
       .from('gym_locations')
-      .update({ latitude: positionFix.latitude, longitude: positionFix.longitude })
+      .update({ latitude: fix.latitude, longitude: fix.longitude })
       .eq('id', locationId);
     if (!overwrite) update = update.is('latitude', null);
     const { data, error } = await update.select('id');
@@ -6440,7 +6445,7 @@ export default function WorkoutPage() {
       setGymLocations((prev) =>
         prev.map((l) =>
           l.id === locationId
-            ? { ...l, latitude: positionFix.latitude, longitude: positionFix.longitude }
+            ? { ...l, latitude: fix.latitude, longitude: fix.longitude }
             : l
         )
       );
@@ -6482,6 +6487,7 @@ export default function WorkoutPage() {
     nextSessionLocationId: string | null,
     nextBlockLocations: Record<string, string | null>
   ) => {
+    const revision = ++historyRevisionRef.current;
     const source = historyScopeSourceRef.current;
     if (source) {
       const rebuilt = buildExerciseHistories(
@@ -6501,6 +6507,14 @@ export default function WorkoutPage() {
 
     // Refetch the mid-session additions against their new effective location.
     for (const [exerciseId, meta] of Array.from(midSessionHistoryRef.current.entries())) {
+      if (meta.scope === 'global') continue;
+      // An async refetch must not leave the previous gym visible or win a
+      // race against a newer selection (including a failed move's rollback).
+      setExerciseHistories((prev) => {
+        const next = { ...prev };
+        delete next[exerciseId];
+        return next;
+      });
       const block = blocks.find((b) => b.exerciseId === exerciseId);
       const effective = resolveEffectiveLocation(
         block ? nextBlockLocations[block.id] : null,
@@ -6509,10 +6523,12 @@ export default function WorkoutPage() {
       void fetchExerciseHistory(
         exerciseId,
         meta.userId,
-        effective ? { progressionScope: meta.scope, currentLocationId: effective } : undefined,
+        effective ? { progressionScope: meta.scope, currentLocationId: effective, confirmedOnly: true } : undefined,
         meta.exerciseType
       ).then((history) => {
-        if (history) setExerciseHistories((prev) => ({ ...prev, [exerciseId]: history }));
+        if (history && revision === historyRevisionRef.current) {
+          setExerciseHistories((prev) => ({ ...prev, [exerciseId]: history }));
+        }
       });
     }
   };
@@ -6571,6 +6587,7 @@ export default function WorkoutPage() {
           }`
         : 'Workout location cleared'
     );
+    markGymChosen(sessionId);
     // The user just told us which gym they're standing in — the best
     // ground truth this gym's coordinates will ever get.
     void stampGymCoordinates(locationId, { overwrite: true });
@@ -6597,6 +6614,7 @@ export default function WorkoutPage() {
     if (target.kind === 'session') {
       sessionGymChosenRef.current = true;
       if (locationId === sessionLocationId) {
+        markGymChosen(sessionId);
         // Re-picking the current gym is still a confirmation of WHERE the
         // user is — the most common flow (session defaulted correctly, user
         // taps to confirm) and, for a gym with no learned coordinates yet,
@@ -6651,15 +6669,14 @@ export default function WorkoutPage() {
   // the request started (a set logged meanwhile must block the move).
   const autoGymLatestRef = useRef({ completedSets, sessionLocationId, gymLocations, moveSessionLocation });
   autoGymLatestRef.current = { completedSets, sessionLocationId, gymLocations, moveSessionLocation };
+  const canCheckGym = phase !== 'loading' && phase !== 'summary' &&
+    !!session && session.state !== 'completed' && gymLocations.length > 0;
   useEffect(() => {
-    if (autoGymCheckedRef.current) return;
-    if (phase === 'loading' || phase === 'summary') return;
-    if (!session || session.state === 'completed' || gymLocations.length === 0) return;
-    autoGymCheckedRef.current = true;
+    if (!canCheckGym) return;
+    let cancelled = false;
     if (wasGymChosen(sessionId)) sessionGymChosenRef.current = true;
-    positionRequestedRef.current = true;
-    void getCurrentPositionSafe().then((fix) => {
-      if (!fix) return;
+    void readGymPosition().then((fix) => {
+      if (cancelled || !fix) return;
       setPositionFix(fix);
       const latest = autoGymLatestRef.current;
       const gymId = chooseAutoGym({
@@ -6671,7 +6688,8 @@ export default function WorkoutPage() {
       });
       if (gymId) void latest.moveSessionLocation(gymId, 'auto');
     });
-  }, [phase, session, gymLocations.length, sessionId]);
+    return () => { cancelled = true; };
+  }, [canCheckGym, readGymPosition, sessionId]);
 
   /**
    * Create a location from inside the picker and hand it back so the caller can
@@ -8149,8 +8167,20 @@ export default function WorkoutPage() {
                 // and names the rung that produced it (weightEstimationEngine
                 // ladder), instead of a stale stored target and generic copy.
                 const blockHistory = exerciseHistories[block.exerciseId];
+                const gymId = resolveEffectiveLocation(blockLocations[block.id], sessionLocationId);
+                const machineAtGym = !!gymId && (
+                  blockHistory?.progressionScope ??
+                  historyScopeSourceRef.current?.scopeByExercise.get(block.exerciseId) ??
+                  midSessionHistoryRef.current.get(block.exerciseId)?.scope ??
+                  deriveProgressionScope({
+                    name: block.exercise.name,
+                    equipmentRequired: block.exercise.equipmentRequired,
+                    isBodyweight: block.exercise.isBodyweight,
+                  })
+                ) === 'local';
                 const weightRec = exerciseNote?.weightRec;
                 const coldStartSuggestion =
+                  !machineAtGym &&
                   (blockHistory?.totalSessions ?? 0) === 0 &&
                   weightRec &&
                   weightRec.confidence !== 'find_working_weight' &&
@@ -8167,7 +8197,9 @@ export default function WorkoutPage() {
                       }
                     : undefined;
 
-                const effectiveWorkingWeight = block.targetWeightKg > 0
+                const effectiveWorkingWeight = machineAtGym
+                  ? blockHistory?.lastWorkoutSets[0]?.weightKg ?? 0
+                  : block.targetWeightKg > 0
                   ? block.targetWeightKg
                   : (coldStartSuggestion?.weightKg ?? aiRecommendedWeightKg);
                 
@@ -8206,7 +8238,7 @@ export default function WorkoutPage() {
                     <div className="space-y-3">
                     <ExerciseCard
                     exercise={block.exercise}
-                    block={block}
+                    block={machineAtGym ? { ...block, targetWeightKg: effectiveWorkingWeight } : block}
                     enhancedAthleteMode={enhancedAthleteModeActive}
                     isDeloadSession={session?.isDeload ?? false}
                     sets={blockSets}
@@ -8283,7 +8315,7 @@ export default function WorkoutPage() {
                     onToggleCollapse={toggleBlockCollapse}
                     onActiveSuggestionChange={isCurrent ? setActiveSuggestionLabel : undefined}
                     unit={preferences.units}
-                    recommendedWeight={aiRecommendedWeightKg}
+                    recommendedWeight={machineAtGym ? effectiveWorkingWeight : aiRecommendedWeightKg}
                     coldStartSuggestion={coldStartSuggestion}
                     userBodyweightKg={currentBodyweightKg}
                     onBodyweightLogged={handleBodyweightLogged}
@@ -8321,10 +8353,8 @@ export default function WorkoutPage() {
                         ? locationNameById(blockLocations[block.id] ?? null)
                         : null
                     }
-                    currentLocationId={resolveEffectiveLocation(
-                      blockLocations[block.id],
-                      sessionLocationId
-                    )}
+                    currentLocationId={gymId}
+                    machineLocationName={machineAtGym ? locationNameById(gymId) : null}
                     userGoal={userGoal}
                     onRepRangeChange={(range) => handleRepRangeChange(block.id, range)}
                     isAmrapSuggested={

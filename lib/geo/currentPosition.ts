@@ -23,6 +23,7 @@
  */
 
 import { Capacitor } from '@capacitor/core';
+import { AUTO_SELECT_MAX_ACCURACY_M } from '@/services/gymAutoSelect';
 import type { GeoPoint } from '@/services/gymProximity';
 
 export interface PositionFix extends GeoPoint {
@@ -48,7 +49,7 @@ function hasNativeGeolocation(): boolean {
  * decided ('prompt'); a prior denial resolves null without re-asking (iOS
  * would not show the dialog again anyway).
  */
-async function getNativePosition(timeoutMs: number): Promise<PositionFix | null> {
+async function getNativePosition(timeoutMs: number, allowPrompt: boolean): Promise<PositionFix | null> {
   const { Geolocation } = await import('@capacitor/geolocation');
 
   let status = await Geolocation.checkPermissions();
@@ -57,21 +58,21 @@ async function getNativePosition(timeoutMs: number): Promise<PositionFix | null>
   if (!granted()) {
     const undecided =
       status.location === 'prompt' || status.location === 'prompt-with-rationale';
-    if (!undecided) return null;
+    if (!allowPrompt || !undecided) return null;
     status = await Geolocation.requestPermissions();
     if (!granted()) return null;
   }
 
   const pos = await Geolocation.getCurrentPosition({
-    enableHighAccuracy: false,
+    enableHighAccuracy: true,
     timeout: timeoutMs,
-    maximumAge: 120000,
+    maximumAge: 0,
   });
   return {
     latitude: pos.coords.latitude,
     longitude: pos.coords.longitude,
     accuracyM: pos.coords.accuracy,
-    takenAt: Date.now(),
+    takenAt: pos.timestamp ?? Date.now(),
   };
 }
 
@@ -79,10 +80,17 @@ async function getNativePosition(timeoutMs: number): Promise<PositionFix | null>
  * Resolve the current position, or null on ANY failure: denied, unavailable,
  * insecure context, or no fix within `timeoutMs`. Never rejects.
  *
- * `maximumAge` accepts a recent cached fix — the phone usually has one from
- * the OS, and "which building am I in" doesn't need a fresh satellite lock.
+ * A cached position can belong to the place the lifter just left.
  */
-export function getCurrentPositionSafe(timeoutMs = 8000): Promise<PositionFix | null> {
+export async function getCurrentPositionSafe(timeoutMs = 8000, allowPrompt = true): Promise<PositionFix | null> {
+  if (!allowPrompt && !hasNativeGeolocation()) {
+    try {
+      const permission = await navigator.permissions.query({ name: 'geolocation' });
+      if (permission.state !== 'granted') return null;
+    } catch {
+      return null;
+    }
+  }
   return new Promise((resolve) => {
     let settled = false;
     const settle = (value: PositionFix | null) => {
@@ -97,7 +105,7 @@ export function getCurrentPositionSafe(timeoutMs = 8000): Promise<PositionFix | 
         // No outer timer here: the first call may be sitting on the iOS
         // permission dialog, which the user can take as long as they like to
         // answer. The plugin's own `timeout` bounds the fix itself.
-        getNativePosition(timeoutMs).then(settle, () => settle(null));
+        getNativePosition(timeoutMs, allowPrompt).then(settle, () => settle(null));
         return;
       }
 
@@ -114,17 +122,28 @@ export function getCurrentPositionSafe(timeoutMs = 8000): Promise<PositionFix | 
             latitude: pos.coords.latitude,
             longitude: pos.coords.longitude,
             accuracyM: pos.coords.accuracy,
-            takenAt: Date.now(),
+            takenAt: pos.timestamp ?? Date.now(),
           });
         },
         () => {
           clearTimeout(fallback);
           settle(null);
         },
-        { enableHighAccuracy: false, timeout: timeoutMs, maximumAge: 120000 }
+        { enableHighAccuracy: true, timeout: timeoutMs, maximumAge: 0 }
       );
     } catch {
       settle(null);
     }
   });
+}
+
+/** Retry one stale or coarse reading. Never retry a permission prompt. */
+export async function getGymPosition(allowPrompt = true): Promise<PositionFix | null> {
+  const usable = (fix: PositionFix | null): fix is PositionFix =>
+    !!fix && Date.now() - fix.takenAt <= 60_000 &&
+    fix.accuracyM >= 0 && fix.accuracyM <= AUTO_SELECT_MAX_ACCURACY_M;
+  const first = await getCurrentPositionSafe(8000, allowPrompt);
+  if (!first || usable(first)) return first;
+  const second = await getCurrentPositionSafe(8000, false);
+  return usable(second) ? second : null;
 }

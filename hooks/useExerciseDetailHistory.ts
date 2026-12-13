@@ -25,6 +25,8 @@ export const exerciseDetailHistoryKey = (exerciseId: string) =>
   ['history', 'exerciseDetail', exerciseId] as const;
 
 interface RawSetLog {
+  location_id?: string | null;
+  gym_locations?: RawGymJoin | null;
   weight_kg: number | null;
   reps: number | null;
   rpe: number | null;
@@ -84,6 +86,8 @@ async function fetchExerciseDetailHistory(
         gym_locations ( name )
       ),
       set_logs (
+        location_id,
+        gym_locations ( name ),
         weight_kg,
         reps,
         rpe,
@@ -102,17 +106,39 @@ async function fetchExerciseDetailHistory(
 
   if (error) throw error;
 
-  // A session can contain multiple blocks of the same exercise — merge them.
+  return groupExerciseHistory((data ?? []) as RawBlockRow[]);
+}
+
+/** Merge repeated blocks only when they belong to the same machine. */
+export function groupExerciseHistory(blocks: RawBlockRow[]): ExerciseDetailSession[] {
   const bySession = new Map<string, ExerciseDetailSessionInput>();
 
-  for (const block of (data ?? []) as RawBlockRow[]) {
+  for (const block of blocks) {
     const session = block.workout_sessions;
     if (!session?.completed_at) continue;
 
     const sets = (block.set_logs ?? [])
       .filter((s) => !s.is_warmup && (s.weight_kg ?? 0) >= 0 && (s.reps ?? 0) > 0)
-      .sort((a, b) => (a.set_number ?? 0) - (b.set_number ?? 0))
-      .map((s) => ({
+      .sort((a, b) => (a.set_number ?? 0) - (b.set_number ?? 0));
+
+    const inherited = resolveEffectiveLocation(block.location_id, session.location_id);
+    const inheritedName = block.location_id ? block.gym_locations?.name : session.gym_locations?.name;
+    for (const s of sets) {
+      const locationId = s.location_id ?? inherited;
+      const key = `${session.id}@${locationId ?? ''}`;
+      let entry = bySession.get(key);
+      if (!entry) {
+        entry = {
+          sessionId: session.id,
+          date: session.completed_at,
+          isDeload: session.is_deload === true,
+          locationId,
+          locationName: s.gym_locations?.name ?? (locationId === inherited ? inheritedName ?? null : null),
+          sets: [],
+        };
+        bySession.set(key, entry);
+      }
+      entry.sets.push({
         weightKg: s.weight_kg ?? 0,
         reps: s.reps ?? 0,
         rpe: s.rpe ?? null,
@@ -127,35 +153,11 @@ async function fetchExerciseDetailHistory(
                 assistanceWeightKg: s.bodyweight_data.assistanceWeightKg,
               }
             : undefined,
-      }));
-
-    // Where THIS exercise was performed: the block's override, else the
-    // session's gym — the same order as progressionScope.resolveEffectiveLocation,
-    // which is also the order sets are stamped in.
-    const locationId = resolveEffectiveLocation(block.location_id, session.location_id);
-    const locationName = block.location_id
-      ? block.gym_locations?.name ?? null
-      : session.gym_locations?.name ?? null;
-
-    const existing = bySession.get(session.id);
-    if (existing) {
-      existing.sets.push(...sets);
-    } else {
-      bySession.set(session.id, {
-        sessionId: session.id,
-        date: session.completed_at,
-        isDeload: session.is_deload === true,
-        locationId,
-        locationName,
-        sets,
       });
     }
   }
 
-  // Sessions where every logged set was a warmup carry no signal.
-  return summarizeSessions(
-    Array.from(bySession.values()).filter((s) => s.sets.length > 0)
-  );
+  return summarizeSessions(Array.from(bySession.values()));
 }
 
 export function useExerciseDetailHistory(exerciseId: string | null, enabled: boolean) {

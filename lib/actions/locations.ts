@@ -15,6 +15,8 @@ export interface TrainingLocationRow {
   preset_kind: string | null;
   is_default: boolean;
   last_used_at: string | null;
+  latitude?: number | null;
+  longitude?: number | null;
   dumbbell_max_kg: number | null;
 }
 
@@ -29,6 +31,8 @@ function toLocationRow(row: Partial<TrainingLocationRow> & { id: string; name: s
     preset_kind: (row.preset_kind as string | null) ?? null,
     is_default: Boolean(row.is_default),
     last_used_at: (row.last_used_at as string | null) ?? null,
+    latitude: row.latitude ?? null,
+    longitude: row.longitude ?? null,
     dumbbell_max_kg: (row.dumbbell_max_kg as number | null) ?? null,
   };
 }
@@ -46,11 +50,18 @@ export async function fetchTrainingLocations(userId: string): Promise<TrainingLo
 
   const { data, error } = await supabase
     .from('gym_locations')
-    .select(LOCATION_COLUMNS)
+    .select(`${LOCATION_COLUMNS}, latitude, longitude`)
     .eq('user_id', userId)
     .order('created_at', { ascending: true });
 
   if (error) {
+    const profiles = await supabase
+      .from('gym_locations')
+      .select(LOCATION_COLUMNS)
+      .eq('user_id', userId)
+      .order('created_at', { ascending: true });
+    if (!profiles.error) return (profiles.data ?? []).map(toLocationRow);
+
     // Pre-migration database: the profile columns don't exist yet. The
     // user's existing locations must still drive the chip row, so retry
     // with the original columns and fill the profile fields with nulls.

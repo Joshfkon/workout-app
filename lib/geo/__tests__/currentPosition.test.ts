@@ -26,7 +26,7 @@ jest.mock('@capacitor/geolocation', () => ({
   },
 }));
 
-import { getCurrentPositionSafe } from '../currentPosition';
+import { getCurrentPositionSafe, getGymPosition } from '../currentPosition';
 
 const webGetCurrentPosition = jest.fn();
 
@@ -50,6 +50,31 @@ beforeEach(() => {
 });
 
 describe('getCurrentPositionSafe — native shell', () => {
+  it('only uses existing permission for a workout preview', async () => {
+    mockCheckPermissions.mockResolvedValue({ location: 'prompt' });
+    expect(await getGymPosition(false)).toBeNull();
+    expect(mockRequestPermissions).not.toHaveBeenCalled();
+    expect(mockGetCurrentPosition).not.toHaveBeenCalled();
+  });
+
+  it.each([ [1, 10], [Date.now(), 400] ])('retries a stale or coarse position (%s, %s)', async (timestamp, accuracy) => {
+    mockCheckPermissions.mockResolvedValue({ location: 'granted' });
+    mockGetCurrentPosition
+      .mockResolvedValueOnce({ coords: { latitude: 41, longitude: -74, accuracy }, timestamp })
+      .mockResolvedValueOnce({ coords: { latitude: 40, longitude: -75, accuracy: 20 }, timestamp: Date.now() });
+    expect(await getGymPosition()).toMatchObject({ latitude: 40, longitude: -75 });
+    expect(mockGetCurrentPosition).toHaveBeenCalledTimes(2);
+    expect(mockGetCurrentPosition).toHaveBeenCalledWith(expect.objectContaining({
+      enableHighAccuracy: true, maximumAge: 0,
+    }));
+  });
+
+  it('drops stale readings if the retry is also stale', async () => {
+    mockCheckPermissions.mockResolvedValue({ location: 'granted' });
+    expect(await getGymPosition()).toBeNull();
+    expect(mockGetCurrentPosition).toHaveBeenCalledTimes(2);
+  });
+
   it('uses the plugin without prompting when permission is already granted', async () => {
     mockCheckPermissions.mockResolvedValue({ location: 'granted', coarseLocation: 'granted' });
 

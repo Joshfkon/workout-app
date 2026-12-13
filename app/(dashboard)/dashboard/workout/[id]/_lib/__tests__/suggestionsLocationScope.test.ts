@@ -43,6 +43,30 @@ const SQUAT = 'squat'; // global scope
 const scopeForExercise = (id: string) => (id === CALF ? ('local' as const) : ('global' as const));
 
 describe('buildExerciseHistories — location-scoped calibration', () => {
+  it('uses the confirmed basement press and excludes unassigned and away sets', () => {
+    const press = 'iso-lateral-horizontal-bench-press';
+    const options = {
+      currentLocationId: 'basement', confirmedOnly: true, scopeForExercise: () => 'local' as const,
+    };
+    const home = block(press, 'home', 70.3, 5, null, '2026-12-04');
+    home.workout_sessions!.location_id = 'basement';
+    const rows = [
+      block(press, 'other', 104.3, 6, 'planet-fitness', '2026-12-09'),
+      block(press, 'unknown', 99.8, 8, null, '2026-12-08'),
+      home,
+    ];
+    const result = buildExerciseHistories(rows, options)[press];
+    expect(result.lastWorkoutSets).toMatchObject([{ weightKg: 70.3, reps: 5 }]);
+    expect(result.totalSessions).toBe(1);
+    expect(result.personalRecord?.weightKg).toBe(70.3);
+
+    home.location_id = 'annex';
+    const empty = buildExerciseHistories(rows, options)[press];
+    expect(empty.lastWorkoutSets).toEqual([]);
+    expect(empty.estimatedE1RM).toBe(0);
+    expect(empty.estimatedFromOtherLocation).toBeFalsy();
+  });
+
   it('keeps the local record after ten newer sessions at another gym', () => {
     const rows = Array.from({ length: 10 }, (_, i) =>
       block(CALF, 'b' + i, 100, 8, 'B', '2026-01-12'));

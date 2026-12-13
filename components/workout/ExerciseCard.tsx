@@ -422,6 +422,7 @@ interface ExerciseCardProps {
   // session's gym). Machine lifts' history sparkline plots only this gym's
   // track, so another gym's machine never draws as a regression.
   currentLocationId?: string | null;
+  machineLocationName?: string | null;
   // Diet phase for plateau detection: gains expected on a bulk, holding
   // strength counts as progress on a cut
   userGoal?: PlateauGoal;
@@ -659,6 +660,7 @@ export const ExerciseCard = memo(function ExerciseCard({
   equipmentBoundaries,
   locationOverrideName,
   currentLocationId,
+  machineLocationName,
   userGoal,
   onRepRangeChange,
   isAmrapSuggested = false,
@@ -1333,7 +1335,9 @@ export const ExerciseCard = memo(function ExerciseCard({
   // Determine suggested weight. On a cold start, the page's transfer-aware
   // estimate supersedes the block's stored target — the stored number may be a
   // stale profile-only guess from when the workout was built.
-  const suggestedWeight = isColdStartExercise && coldStartSuggestion && coldStartSuggestion.weightKg > 0
+  const suggestedWeight = currentLocationId && exerciseHistory?.progressionScope === 'local'
+    ? previousSets[0]?.weightKg ?? 0
+    : isColdStartExercise && coldStartSuggestion && coldStartSuggestion.weightKg > 0
     ? coldStartSuggestion.weightKg
     : block.targetWeightKg > 0
       ? block.targetWeightKg
@@ -1903,12 +1907,24 @@ export const ExerciseCard = memo(function ExerciseCard({
     });
   }, [completedSets, pendingSetsCount, effectiveTargetRir, block.targetRepRange, seedWeightString, isAmrapSuggested]);
   
-  // Initialize pending inputs when component mounts or when we need a full reset
-  // Only reinitialize when pendingSetsCount increases (sets were added) or on first mount
+  // A gym change can replace the prescription without changing the number
+  // of sets. History can also arrive a render after the location changes.
+  const historySeedKey = useMemo(() => JSON.stringify([
+    block.id, exercise.id, currentLocationId, exerciseHistory?.lastWorkoutDate,
+    exerciseHistory?.estimatedE1RM, previousSets, exerciseHistory?.priorWorkoutSets,
+  ]), [block.id, exercise.id, currentLocationId, exerciseHistory, previousSets]);
+  const lastSeedKey = useRef(historySeedKey);
   useEffect(() => {
     const prevCount = prevCompletedCountRef.current;
     const currentCount = completedSets.length;
     prevCompletedCountRef.current = currentCount;
+    const reseed = currentCount === 0 && lastSeedKey.current !== historySeedKey;
+    lastSeedKey.current = historySeedKey;
+    if (reseed) {
+      repsCalcTimeoutsRef.current.forEach((timeout) => clearTimeout(timeout));
+      repsCalcTimeoutsRef.current.clear();
+      setWeightEditNote(null);
+    }
     
     // If a set was just completed (count increased), update all pending inputs
     // based on the just-completed set's performance
@@ -1969,13 +1985,13 @@ export const ExerciseCard = memo(function ExerciseCard({
     // Full initialization only if:
     // - pendingInputs is empty and we need inputs
     // - OR pendingSetsCount increased (new sets were added to the target)
-    if (pendingSetsCount > 0 && (pendingInputs.length === 0 || pendingInputs.length < pendingSetsCount)) {
+    if (pendingSetsCount > 0 && (reseed || pendingInputs.length < pendingSetsCount)) {
       const newPendingInputs: { weight: string; reps: string; rpe: string }[] = [];
       const targetRpe = 10 - effectiveTargetRir;
       
       for (let i = 0; i < pendingSetsCount; i++) {
         // Keep existing input if available
-        if (i < pendingInputs.length && pendingInputs[i]) {
+        if (!reseed && i < pendingInputs.length && pendingInputs[i]) {
           newPendingInputs.push(pendingInputs[i]);
           continue;
         }
@@ -2025,17 +2041,21 @@ export const ExerciseCard = memo(function ExerciseCard({
           defaultRpe = targetRpe;
         }
 
+        const { weight: keepWeight, reps: keepAmount } = manualEditsRef.current.get(i) ?? {};
+        // Preserve the raw field text for both reps and timed holds.
+        const { weight: enteredWeight, reps: enteredAmount, rpe } = pendingInputs[i] ?? {};
         newPendingInputs.push({
-          weight: seedWeightString(defaultWeight, lastCompleted?.weightKg ?? prevSet?.weightKg),
-          reps: String(defaultReps),
-          rpe: String(defaultRpe),
+          weight: keepWeight && enteredWeight != null
+            ? enteredWeight : seedWeightString(defaultWeight, lastCompleted?.weightKg ?? prevSet?.weightKg),
+          reps: keepAmount && enteredAmount != null ? enteredAmount : String(defaultReps),
+          rpe: rpe ?? String(defaultRpe),
         });
       }
       
       setPendingInputs(newPendingInputs);
     }
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [completedSets.length, pendingSetsCount, isAmrapSuggested]);
+  }, [completedSets.length, pendingSetsCount, isAmrapSuggested, historySeedKey]);
   
   // Update RPE to 9.5 and predicted reps when AMRAP suggestion first appears
   // Only prefill once to avoid overwriting user edits
@@ -3315,7 +3335,9 @@ export const ExerciseCard = memo(function ExerciseCard({
         reason = 'enter your working weight to calibrate';
         // No number to explain: say how to pick one, in plain words (a
         // first-run beginner otherwise saw an empty weight and no reason).
-        sourceLine = `No history yet — ${coldStartPickLine}. Suggestions learn from what you log`;
+        sourceLine = machineLocationName
+          ? `No confirmed sets at ${machineLocationName} yet. Enter a starting weight.`
+          : `No history yet — ${coldStartPickLine}. Suggestions learn from what you log`;
         explanation.push('Log a first set and future suggestions will anchor to it.');
       }
     }
@@ -3658,7 +3680,8 @@ export const ExerciseCard = memo(function ExerciseCard({
           ? ` · est. — first time on ${locationOverrideName}`
           : ' · est. from another gym';
       } else {
-        locationTag = locationOverrideName ? ` · at ${locationOverrideName}` : ' · here';
+        const gym = locationOverrideName ?? machineLocationName;
+        locationTag = gym ? ` · at ${gym}` : ' · here';
       }
     }
     // Total tonnage of the last session (from main's volume-display work),
@@ -6239,6 +6262,8 @@ export const ExerciseCard = memo(function ExerciseCard({
     // line's calibration tag, so it has to re-render.
     prevProps.locationOverrideName === nextProps.locationOverrideName &&
     prevProps.currentLocationId === nextProps.currentLocationId &&
+    prevProps.machineLocationName === nextProps.machineLocationName &&
+    prevProps.exerciseHistory === nextProps.exerciseHistory &&
     prevProps.userGoal === nextProps.userGoal &&
     prevProps.isAmrapSuggested === nextProps.isAmrapSuggested &&
     prevProps.amrapPrompt === nextProps.amrapPrompt &&

@@ -226,6 +226,53 @@ describe('ExerciseCard', () => {
     isActive: false,
   };
 
+  describe('switching machines before logging', () => {
+    function at(gym: string, load: number) {
+      const previousSets = load ? [{ weightKg: load, reps: 10, rpe: 8 }] : [];
+      return <ExerciseCard {...defaultProps} isActive currentLocationId={gym} onSetComplete={jest.fn()}
+        exercise={{ ...defaultProps.exercise, name: 'ISO-Lateral Horizontal Bench Press', equipmentRequired: ['machine'] }}
+        previousSets={previousSets}
+        exerciseHistory={{
+          progressionScope: 'local', lastWorkoutDate: '2026-12-01', lastWorkoutSets: previousSets,
+          estimatedE1RM: load * 1.4, totalSessions: load ? 2 : 0, personalRecord: null,
+        }} />;
+    }
+    const weight = () => {
+      fireEvent.click(screen.getByRole('button', { name: /^Weight:/ }));
+      const input = screen.getByRole('spinbutton', { name: 'Weight' }) as HTMLInputElement;
+      const value = input.value === '' ? null : Number(input.value);
+      fireEvent.blur(input);
+      return value;
+    };
+    it('refreshes the untouched input on a gym change and restores it on rollback', () => {
+      const { rerender } = render(at('fitness19', 100));
+      const initial = weight();
+      expect(Number(initial)).toBeGreaterThan(80);
+      rerender(at('basement', 40));
+      expect(weight()).toBeGreaterThan(0);
+      expect(weight()).toBeLessThan(60);
+      rerender(at('fitness19', 100));
+      expect(weight()).toBe(initial);
+    });
+    it('clears the old target until a confirmed history arrives for the new gym', () => {
+      const { rerender } = render(at('fitness19', 100));
+      rerender(at('basement', 0));
+      expect(weight()).toBeNull();
+      rerender(at('basement', 40));
+      expect(weight()).toBeGreaterThan(0);
+      expect(weight()).toBeLessThan(60);
+    });
+    it('preserves a manually entered working load during a location change', () => {
+      const { rerender } = render(at('fitness19', 100));
+      fireEvent.click(screen.getByRole('button', { name: /^Weight:/ }));
+      const input = screen.getByRole('spinbutton', { name: 'Weight' });
+      fireEvent.change(input, { target: { value: '53' } });
+      fireEvent.blur(input);
+      rerender(at('basement', 40));
+      expect(weight()).toBe(53);
+    });
+  });
+
   describe('Snapshot Tests', () => {
     it('renders empty state (no sets logged)', () => {
       const { container } = render(<ExerciseCard {...defaultProps} />);

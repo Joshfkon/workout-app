@@ -58,12 +58,13 @@ export function HistoryTab({ sessions, isLoading, unit, repTotalMode = false, is
   return (
     <div className="space-y-2" data-testid="exercise-detail-history-list">
       {visible.map((session) => {
-        const isExpanded = expandedId === session.sessionId;
+        const rowId = `${session.sessionId}@${session.locationId ?? ''}`;
+        const isExpanded = expandedId === rowId;
         return (
-          <div key={session.sessionId} className="bg-fill/40 rounded-lg overflow-hidden">
+          <div key={rowId} className="bg-fill/40 rounded-lg overflow-hidden">
             {/* One-line summary: date · top set · total volume */}
             <button
-              onClick={() => setExpandedId(isExpanded ? null : session.sessionId)}
+              onClick={() => setExpandedId(isExpanded ? null : rowId)}
               className="w-full flex items-center gap-2 px-3 py-2.5 text-left hover:bg-fill/70 transition-colors"
               aria-expanded={isExpanded}
             >

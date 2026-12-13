@@ -6,7 +6,7 @@
  */
 
 import React from 'react';
-import { render, screen, waitFor } from '@testing-library/react';
+import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
 const mockPush = jest.fn();
@@ -76,7 +76,11 @@ const GYM = {
   preset_kind: 'gym',
   dumbbell_max_kg: null,
 };
-const HOME = { ...GYM, id: 'loc-home', name: 'Home', is_default: true, last_used_at: null, preset_kind: 'home' };
+const HOME = { ...GYM, id: 'loc-home', name: 'Home', is_default: true, last_used_at: null, preset_kind: 'home', latitude: 40, longitude: -75 };
+const mockGymPosition = jest.fn();
+jest.mock('@/lib/geo/currentPosition', () => ({
+  getGymPosition: (allowPrompt: boolean) => mockGymPosition(allowPrompt),
+}));
 jest.mock('@/lib/actions/locations', () => ({
   fetchTrainingLocations: () => Promise.resolve([HOME, GYM]),
   fetchUnavailableEquipmentForLocation: () => Promise.resolve([]),
@@ -130,9 +134,35 @@ beforeEach(() => {
   jest.clearAllMocks();
   window.localStorage.clear();
   mockTodayAdhocExists = true;
+  mockGymPosition.mockResolvedValue(null);
 });
 
 describe('SuggestedWorkoutSheet: one tap to start', () => {
+  const homeFix = { latitude: 40, longitude: -75, accuracyM: 25 };
+  it('uses the nearby home gym over the last-used gym without asking for access', async () => {
+    mockGymPosition.mockResolvedValue(homeFix);
+    render(<SuggestedWorkoutSheet isOpen onClose={jest.fn()} />);
+    // The chip row remounts as the plan rebuilds for the detected gym.
+    // Assert against the ready plan, not a reference from the loading row.
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: /Home/, pressed: true })).toBeEnabled();
+      expect(screen.getByRole('button', { name: 'Start workout (2 exercises)' })).toBeEnabled();
+    });
+    expect(mockGymPosition).toHaveBeenCalledWith(false);
+    expect(mockGymPosition).toHaveBeenCalledTimes(1);
+  });
+
+  it('respects a manual confirmation of the default while waiting for GPS', async () => {
+    let resolve!: (position: typeof homeFix) => void;
+    mockGymPosition.mockReturnValue(new Promise((done) => { resolve = done; }));
+    const user = userEvent.setup();
+    render(<SuggestedWorkoutSheet isOpen onClose={jest.fn()} />);
+    await screen.findByRole('button', { name: 'Start workout (2 exercises)' });
+    await user.click(screen.getByRole('button', { name: /Iron Gym/, pressed: true }));
+    await act(async () => { resolve(homeFix); });
+    expect(screen.getByRole('button', { name: /Iron Gym/, pressed: true })).toBeInTheDocument();
+  });
+
   it('opens straight onto the plan (default 45 min) — no duration tap needed', async () => {
     render(<SuggestedWorkoutSheet isOpen onClose={jest.fn()} />);
     expect(
@@ -255,6 +285,23 @@ describe('SuggestedWorkoutSheet: why this order, and when you last did it', () =
     expect(screen.getByTestId('suggested-workout-order')).toHaveTextContent(
       'Order: big compound lifts first, then smaller ones. Within each, rested muscles furthest behind this week go first.'
     );
+  });
+
+  it('changes the machine preview to the confirmed gym history', async () => {
+    mockUsage = [
+      { exercise_id: 'ex-2', workout_sessions: { started_at: '2026-11-19', state: 'completed', location_id: 'loc-home' },
+        set_logs: [{ weight_kg: 70.3, reps: 5 }] },
+      { exercise_id: 'ex-2', workout_sessions: { started_at: '2026-11-20', state: 'completed' },
+        set_logs: [{ weight_kg: 104.3, reps: 6 }] },
+    ];
+    const user = userEvent.setup();
+    render(<SuggestedWorkoutSheet isOpen onClose={jest.fn()} />);
+    expect(await screen.findByText(/No confirmed sets at Iron Gym/)).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: /Home/ }));
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: /Home/, pressed: true })).toBeEnabled();
+      expect(screen.getByText(/best set 155 lbs × 5/)).toBeInTheDocument();
+    });
   });
 
   it('a recent lift names the day it was done', async () => {
