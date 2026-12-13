@@ -142,7 +142,12 @@ describe('SuggestedWorkoutSheet: one tap to start', () => {
   it('uses the nearby home gym over the last-used gym without asking for access', async () => {
     mockGymPosition.mockResolvedValue(homeFix);
     render(<SuggestedWorkoutSheet isOpen onClose={jest.fn()} />);
-    expect(await screen.findByRole('button', { name: /Home/, pressed: true })).toBeInTheDocument();
+    // The chip row remounts as the plan rebuilds for the detected gym.
+    // Assert against the ready plan, not a reference from the loading row.
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: /Home/, pressed: true })).toBeEnabled();
+      expect(screen.getByRole('button', { name: 'Start workout (2 exercises)' })).toBeEnabled();
+    });
     expect(mockGymPosition).toHaveBeenCalledWith(false);
     expect(mockGymPosition).toHaveBeenCalledTimes(1);
   });
@@ -293,7 +298,10 @@ describe('SuggestedWorkoutSheet: why this order, and when you last did it', () =
     render(<SuggestedWorkoutSheet isOpen onClose={jest.fn()} />);
     expect(await screen.findByText(/No confirmed sets at Iron Gym/)).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: /Home/ }));
-    expect(await screen.findByText(/best set 155 lbs × 5/)).toBeInTheDocument();
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: /Home/, pressed: true })).toBeEnabled();
+      expect(screen.getByText(/best set 155 lbs × 5/)).toBeInTheDocument();
+    });
   });
 
   it('a recent lift names the day it was done', async () => {
