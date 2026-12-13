@@ -62,7 +62,6 @@ import { WorkoutNoticeStack, type WorkoutNotice } from './_components/WorkoutNot
 import { useUserStore } from '@/stores/userStore';
 import { useEducationStore } from '@/hooks/useEducationPreferences';
 import { useBeginnerMode } from '@/hooks/useBeginnerMode';
-import { useIdleWorkoutPrompt } from '@/hooks/useIdleWorkoutPrompt';
 import { useScreenWakeLock } from '@/hooks/useScreenWakeLock';
 
 // Dynamic import ExerciseCard (118KB) to reduce initial bundle and improve page load
@@ -1077,19 +1076,13 @@ export default function WorkoutPage() {
     calibrationEngineRef.current = calibrationEngine;
   }, [calibrationEngine]);
 
-  // Idle workout prompt: detect when user has been inactive for 20+ minutes
-  // and show a non-blocking "Still training?" prompt. Uses the same threshold
-  // as abandoned-session backdating at finish (#662).
+  // Use the latest logged set even when a resumed workout loaded out of order.
   const lastSetTimestamp = completedSets.length > 0
     ? completedSets.reduce((latest, set) => 
         set.loggedAt > latest ? set.loggedAt : latest, 
         completedSets[0].loggedAt
       )
     : null;
-  const idlePrompt = useIdleWorkoutPrompt(
-    lastSetTimestamp,
-    phase === 'workout' && !showFinishConfirm
-  );
 
   // Screen wake lock: keep the screen awake during active workout sessions
   // (released automatically when phase changes from 'workout' or on unmount)
@@ -1490,7 +1483,13 @@ export default function WorkoutPage() {
   const workoutTimer = useWorkoutTimer({
     sessionId,
     startedAt: timerStartedAt,
+    lastSetTimestamp: phase === 'workout' ? lastSetTimestamp : null,
   });
+  // A deliberate resume also counts as activity for finish backdating.
+  const finishActivityTimestamp = lastSetTimestamp && workoutTimer.resumedAtMs &&
+    workoutTimer.resumedAtMs > Date.parse(lastSetTimestamp)
+    ? new Date(workoutTimer.resumedAtMs).toISOString()
+    : lastSetTimestamp ?? undefined;
 
   // Helper to get working (non-warmup) sets for a specific block.
   const getSetsForBlock = (blockId: string) => completedSets.filter(s => s.exerciseBlockId === blockId && !s.isWarmup && s.setType !== 'warmup');
@@ -1525,6 +1524,15 @@ export default function WorkoutPage() {
   useEffect(() => {
     if (restTimer.isRunning) setShowRestTimer(true);
   }, [restTimer.isRunning]);
+
+  const dismissRest = restTimer.dismiss;
+  useEffect(() => {
+    if (!workoutTimer.isAutoPaused) return;
+    dismissRest();
+    setShowRestTimer(false);
+    setRestTimerDuration(null);
+    setRestAdjustmentNote(null);
+  }, [workoutTimer.isAutoPaused, dismissRest]);
 
   // P1-3 recalc detection (detection A). Runs once per session load when the
   // workout hasn't been logged into yet, on planned (target-bearing) blocks.
@@ -6202,13 +6210,6 @@ export default function WorkoutPage() {
       const working = completedSets.filter((set) => !set.isWarmup);
       const avgRpe =
         working.length > 0 ? working.reduce((sum, set) => sum + set.rpe, 0) / working.length : 0;
-      const lastSetTimestamp =
-        completedSets.length > 0
-          ? completedSets.reduce(
-              (latest, set) => (set.loggedAt > latest ? set.loggedAt : latest),
-              completedSets[0].loggedAt
-            )
-          : undefined;
       void submitFinishOptimistic(
         {
           supabase: createUntypedClient(),
@@ -6225,7 +6226,7 @@ export default function WorkoutPage() {
           notes: session.sessionNotes ?? '',
           muscleFeedback: [],
           durationSeconds,
-          lastSetTimestamp,
+          lastSetTimestamp: finishActivityTimestamp,
         }
       ).catch((err) => console.error('Early finish save failed (Save & Finish will retry):', err));
     }
@@ -6309,14 +6310,6 @@ export default function WorkoutPage() {
     const claimArmed = !session.mesocycleId && !!claimCandidate;
     if (claimArmed) setSubmittedSessionRpe(data.sessionRpe);
 
-    // Find the last logged set's timestamp for abandoned session detection
-    const lastSetTimestamp = completedSets.length > 0
-      ? completedSets.reduce((latest, set) => 
-          set.loggedAt > latest ? set.loggedAt : latest, 
-          completedSets[0].loggedAt
-        )
-      : undefined;
-
     await submitFinishOptimistic(
       {
         supabase: createUntypedClient(),
@@ -6335,7 +6328,7 @@ export default function WorkoutPage() {
       { 
         ...data, 
         durationSeconds: finishSnapshot?.durationSeconds ?? null,
-        lastSetTimestamp,
+        lastSetTimestamp: finishActivityTimestamp,
       }
     );
   };
@@ -7656,17 +7649,6 @@ export default function WorkoutPage() {
       ),
     });
   }
-  if (idlePrompt.shouldShowPrompt) {
-    workoutNotices.push({
-      key: 'idle',
-      node: (
-        <IdleWorkoutPrompt
-          onDismiss={idlePrompt.dismissPrompt}
-          onFinish={handleWorkoutComplete}
-        />
-      ),
-    });
-  }
   if (baseReadinessModulation?.banner && !readinessBannerDismissed && !readinessOverridden) {
     workoutNotices.push({
       key: 'readiness',
@@ -7795,10 +7777,18 @@ export default function WorkoutPage() {
     <div className={`max-w-2xl mx-auto space-y-6 ${bottomPad}`}>
       {/* Pause overlay - shown when workout is paused */}
       <PauseOverlay
-        isPaused={workoutTimer.isPaused}
+        isPaused={workoutTimer.isPaused && !workoutTimer.isAutoPaused}
         elapsedTime={workoutTimer.formattedTime}
         onResume={workoutTimer.resume}
       />
+      {workoutTimer.isAutoPaused && !showFinishConfirm && phase === 'workout' && (
+        <IdleWorkoutPrompt
+          elapsedTime={workoutTimer.formattedTime}
+          onDismiss={workoutTimer.resume}
+          onIncludeBreak={workoutTimer.includeBreakAndResume}
+          onFinish={handleWorkoutComplete}
+        />
+      )}
 
       {/* Auto-adjust message */}
       {autoAdjustMessage && (

@@ -188,6 +188,72 @@ describe('useWorkoutTimer', () => {
     startedAt: string | null = startedOneMinuteAgo()
   ) => renderHook(() => useWorkoutTimer({ sessionId, startedAt }));
 
+  describe('automatic breaks between sets', () => {
+    const minute = 60_000;
+    function setup() {
+      const now = Date.now();
+      const props = {
+        sessionId: mockSessionId,
+        startedAt: new Date(now - 10 * minute).toISOString(),
+        lastSetTimestamp: new Date(now).toISOString(),
+      };
+      const mount = () => renderHook((p) => useWorkoutTimer(p), { initialProps: props });
+      return { mount, now, props };
+    }
+
+    it('keeps regular rests and excludes the whole long gap even after reopening', () => {
+      const { mount, now } = setup();
+      const first = mount();
+      act(() => jest.advanceTimersByTime(20 * minute - 1));
+      expect(first.result.current.isPaused).toBe(false);
+      act(() => jest.advanceTimersByTime(1));
+      expect(first.result.current.isAutoPaused).toBe(true);
+      expect(first.result.current.pausedAtMs).toBe(now);
+      expect(first.result.current.elapsedSeconds).toBe(600);
+      first.unmount();
+      jest.setSystemTime(now + 60 * minute);
+      const second = mount();
+      expect(second.result.current.isAutoPaused).toBe(true);
+      expect(second.result.current.elapsedSeconds).toBe(600);
+      expect(timerWrites()).toHaveLength(0);
+      act(() => second.result.current.resume());
+      second.unmount();
+      const third = mount();
+      act(() => jest.advanceTimersByTime(minute));
+      expect(third.result.current.isPaused).toBe(false);
+      expect(third.result.current.elapsedSeconds).toBe(660);
+    });
+
+    it('checks immediately when iOS returns and can include an intentional break', () => {
+      const { mount, now } = setup();
+      const { result } = mount();
+      jest.setSystemTime(now + 45 * minute);
+      act(() => { document.dispatchEvent(new Event('visibilitychange')); });
+      expect(result.current.isAutoPaused).toBe(true);
+      act(() => result.current.includeBreakAndResume());
+      expect(result.current.isPaused).toBe(false);
+      expect(result.current.elapsedSeconds).toBe(55 * 60);
+      act(() => jest.advanceTimersByTime(20 * minute));
+      expect(result.current.isAutoPaused).toBe(true);
+      expect(result.current.elapsedSeconds).toBe(55 * 60);
+    });
+
+    it('restarts detection at a new set and leaves a manual pause alone', () => {
+      const { mount, props } = setup();
+      const { result, rerender } = mount();
+      act(() => jest.advanceTimersByTime(15 * minute));
+      rerender({ ...props, lastSetTimestamp: new Date().toISOString() });
+      act(() => jest.advanceTimersByTime(6 * minute));
+      expect(result.current.isPaused).toBe(false);
+      act(() => result.current.pause());
+      act(() => jest.advanceTimersByTime(30 * minute));
+      expect(result.current.isAutoPaused).toBe(false);
+      expect(result.current.elapsedSeconds).toBe(31 * 60);
+      act(() => result.current.resume());
+      expect(result.current.isPaused).toBe(false);
+    });
+  });
+
   describe('initialization', () => {
     it('initializes with zero elapsed when no startedAt', () => {
       const { result } = renderHook(() =>

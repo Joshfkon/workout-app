@@ -1,6 +1,8 @@
 'use client';
 
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
+import { useIdleWorkoutPrompt } from './useIdleWorkoutPrompt';
+import { ABANDONED_SESSION_THRESHOLD_MINUTES } from '@/lib/workout/constants';
 
 const WORKOUT_TIMER_STORAGE_KEY = 'workout_timer_state';
 
@@ -18,6 +20,10 @@ interface WorkoutTimerState {
   pausedTotalMs: number;
   /** Epoch ms when the current pause began, or null while running. */
   pausedAt: number | null;
+  /** Start the next idle window here if no new set has been logged yet. */
+  resumedAt?: number;
+  /** Derived again from the last activity after a reload. */
+  automatic?: boolean;
 }
 
 /**
@@ -111,7 +117,10 @@ export function normalizeStoredState(
       typeof raw.pausedAt === 'number'
         ? Math.min(raw.pausedAt, nowMs) // clock skew: a future pause start clamps to now
         : null;
-    return { pausedTotalMs, pausedAt };
+    const resumedAt = raw.resumedAt;
+    return typeof resumedAt === 'number' && resumedAt >= anchorMs && resumedAt <= nowMs
+      ? { pausedTotalMs, pausedAt, resumedAt }
+      : { pausedTotalMs, pausedAt };
   }
 
   if (typeof raw.startTime === 'number') {
@@ -134,9 +143,11 @@ export function normalizeStoredState(
 interface UseWorkoutTimerOptions {
   sessionId: string;
   startedAt: string | null; // first logged set or first warmup (workoutClockAnchor)
+  /** Provided only for an active workout with a logged set. */
+  lastSetTimestamp?: string | null;
 }
 
-export function useWorkoutTimer({ sessionId, startedAt }: UseWorkoutTimerOptions) {
+export function useWorkoutTimer({ sessionId, startedAt, lastSetTimestamp }: UseWorkoutTimerOptions) {
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
   const [isPaused, setIsPaused] = useState(false);
   const intervalRef = useRef<NodeJS.Timeout | null>(null);
@@ -181,6 +192,25 @@ export function useWorkoutTimer({ sessionId, startedAt }: UseWorkoutTimerOptions
     setElapsedSeconds(elapsedFromAnchor(anchorMs, state, Date.now()));
     setIsPaused(state.pausedAt !== null);
   }, [sessionId, anchorMs, storageKey]);
+
+  // A long gap freezes at the last activity, matching the finish flow's
+  // backdating. Derive this pause on reopen without writing on mount.
+  const lastSetMs = lastSetTimestamp ? Date.parse(lastSetTimestamp) : NaN;
+  const lastActivityMs = Math.max(lastSetMs, stateRef.current?.resumedAt ?? 0);
+  const lastActivity = Number.isFinite(lastActivityMs) ? new Date(lastActivityMs).toISOString() : null;
+  const { shouldShowPrompt } = useIdleWorkoutPrompt(lastActivity, !isPaused && anchorMs !== null);
+  useEffect(() => {
+    const state = stateRef.current;
+    if (!shouldShowPrompt || !state || state.pausedAt !== null || anchorMs === null) return;
+    // Recheck the current record in case a resume or new set landed while
+    // the idle callback was queued, including during storage rehydration.
+    const freezeAt = Math.max(anchorMs, lastSetMs, state.resumedAt ?? 0);
+    if (!Number.isFinite(freezeAt) || Date.now() - freezeAt < ABANDONED_SESSION_THRESHOLD_MINUTES * 60000) return;
+    const paused = { ...state, pausedAt: freezeAt, automatic: true };
+    stateRef.current = paused;
+    setElapsedSeconds(elapsedFromAnchor(anchorMs, paused, Date.now()));
+    setIsPaused(true);
+  }, [shouldShowPrompt, anchorMs, lastSetMs]);
 
   // Tick while running. Recomputes from the anchor each second, so a frozen
   // interval (backgrounded app) catches up on the next tick.
@@ -234,20 +264,25 @@ export function useWorkoutTimer({ sessionId, startedAt }: UseWorkoutTimerOptions
     persist(newState);
   }, [persist]);
 
-  const resume = useCallback(() => {
+  const endPause = useCallback((includeBreak: boolean) => {
     const anchor = anchorRef.current;
     const state = stateRef.current;
     if (anchor === null || !state || state.pausedAt === null) return;
 
+    const now = Date.now();
     const newState: WorkoutTimerState = {
-      pausedTotalMs: state.pausedTotalMs + Math.max(0, Date.now() - state.pausedAt),
+      pausedTotalMs: state.pausedTotalMs + (includeBreak ? 0 : Math.max(0, now - state.pausedAt)),
       pausedAt: null,
+      resumedAt: now,
     };
     stateRef.current = newState;
     setIsPaused(false);
     setElapsedSeconds(elapsedFromAnchor(anchor, newState, Date.now()));
     persist(newState);
   }, [persist]);
+
+  const resume = useCallback(() => endPause(false), [endPause]);
+  const includeBreakAndResume = useCallback(() => endPause(true), [endPause]);
 
   const toggle = useCallback(() => {
     if (isPaused) {
@@ -288,6 +323,9 @@ export function useWorkoutTimer({ sessionId, startedAt }: UseWorkoutTimerOptions
     elapsedSeconds,
     formattedTime: formatTime(elapsedSeconds),
     isPaused,
+    isAutoPaused: isPaused && stateRef.current?.automatic === true,
+    resumedAtMs: stateRef.current?.resumedAt ?? null,
+    includeBreakAndResume,
     /**
      * Epoch ms the current pause began, or null while running — the instant the
      * workout clock froze. Callers measuring a span that is still open (e.g.

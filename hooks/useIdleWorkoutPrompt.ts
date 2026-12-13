@@ -71,11 +71,20 @@ export function useIdleWorkoutPrompt(
       }
     };
 
-    // Check immediately on mount/change, then poll every 30 seconds.
+    // A backgrounded phone may suspend timers for the entire break. Check
+    // on return as well as at the deadline so the first tap sees the pause.
+    const deadline = Date.parse(lastSetTimestamp) + IDLE_THRESHOLD_MS;
+    if (!Number.isFinite(deadline)) return;
     checkIdle();
-    const interval = setInterval(checkIdle, 30 * 1000);
+    const timeout = setTimeout(checkIdle, Math.max(0, deadline - Date.now()));
+    document.addEventListener('visibilitychange', checkIdle);
+    window.addEventListener('pageshow', checkIdle);
 
-    return () => clearInterval(interval);
+    return () => {
+      clearTimeout(timeout);
+      document.removeEventListener('visibilitychange', checkIdle);
+      window.removeEventListener('pageshow', checkIdle);
+    };
   }, [lastSetTimestamp, isWorkoutActive, hasPromptedForCurrentIdle]);
 
   return {
