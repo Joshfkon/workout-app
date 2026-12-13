@@ -62,6 +62,14 @@ describe('ExerciseDetailsModal — per-gym history', () => {
     mockSessions = mixedGyms();
   });
 
+  it('keeps the last session header on the selected machine', async () => {
+    const user = userEvent.setup();
+    renderSheet(exercise('ISO-Lateral Horizontal Bench Press', ['machine']), 'home');
+    expect(screen.getByText(/^Last session/)).toHaveTextContent('82 kg');
+    await user.click(screen.getByRole('radio', { name: 'Planet Fitness' }));
+    expect(screen.getByText(/^Last session/)).toHaveTextContent('59 kg');
+  });
+
   it('opens a machine lift on the gym you are at, with an All gyms option', () => {
     renderSheet(exercise('Seated Leg Curl', ['leg_curl']), 'pf');
 

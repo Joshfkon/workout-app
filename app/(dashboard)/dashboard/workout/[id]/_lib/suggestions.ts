@@ -112,10 +112,12 @@ interface HistorySetLogRow {
 export interface HistoryBlockRow {
   id: string;
   exercise_id: string;
+  location_id?: string | null;
   /** User marked this session's equipment as different (segment boundary). */
   equipment_changed?: boolean | null;
   workout_sessions: {
     id: string;
+    location_id?: string | null;
     completed_at: string | null;
     /** When the session began — fallback time-of-day when sets carry no stamp. */
     started_at?: string | null;
@@ -169,6 +171,8 @@ export function flattenExerciseHistoryRows(
 export interface HistoryScopeConfig {
   scope: ProgressionScope;
   currentLocationId: string | null;
+  /** Live machine prescriptions may only use confirmed history at this gym. */
+  confirmedOnly?: boolean;
   legacy?: LegacyAttribution;
 }
 
@@ -186,6 +190,21 @@ function applyLocationScope(
   estimatedFromOtherLocation: boolean;
   calibrationNote?: string;
 } {
+  if (config.confirmedOnly && config.scope === 'local' && config.currentLocationId) {
+    // Older sets can lack a stamp even when History knows the machine from
+    // its block or workout. Never guess a gym from usage or borrow a load.
+    const blocks = historyBlocks.map((block) => {
+      const inherited = block.location_id ?? block.workout_sessions?.location_id;
+      return {
+        ...block,
+        set_logs: (block.set_logs ?? []).filter((set) =>
+          (set.location_id ?? inherited) === config.currentLocationId
+        ),
+      };
+    }).filter((block) => block.set_logs.some((set) => !set.is_warmup));
+    return { blocks, estimatedFromOtherLocation: false };
+  }
+
   // Flatten every non-warmup set to a located set keyed by object identity, so
   // the scoping decision maps cleanly back onto the block structure.
   const located: LocatedSet<HistorySetLogRow>[] = [];
@@ -491,6 +510,7 @@ function computeHistoryFromBlocks(
  */
 export interface HistoryScopeOptions {
   currentLocationId: string | null;
+  confirmedOnly?: boolean;
   scopeForExercise: (exerciseId: string) => ProgressionScope;
   /**
    * Per-exercise location, when this session pins one. Returning undefined (or
@@ -543,7 +563,7 @@ export function buildExerciseHistories(
   // Derive legacy null-location attribution once from the whole result set
   // (most-used location wins; ties stay ambiguous → global-visible).
   let legacy: LegacyAttribution | undefined = scopeOptions?.legacy;
-  if (scopeOptions && !legacy) {
+  if (scopeOptions && !scopeOptions.confirmedOnly && !legacy) {
     const { usageCounts, nullLocationSetCount } = summarizeLocationUsage(allHistoryBlocks || []);
     legacy = resolveLegacyLocationAttribution(usageCounts);
     if (nullLocationSetCount > 0) {
@@ -578,6 +598,7 @@ export function buildExerciseHistories(
     const scopeConfig: HistoryScopeConfig | undefined = scopeOptions
       ? {
           scope: scopeOptions.scopeForExercise(exerciseId),
+          confirmedOnly: scopeOptions.confirmedOnly,
           // A per-exercise override wins over the session's location: this
           // exercise's sets are being logged there, so its history must be
           // read from there too. Reading one track while writing another is
@@ -608,7 +629,7 @@ export function buildExerciseHistories(
 export async function fetchExerciseHistory(
   exerciseId: string,
   userId: string,
-  scope?: { progressionScope: ProgressionScope; currentLocationId: string | null },
+  scope?: { progressionScope: ProgressionScope; currentLocationId: string | null; confirmedOnly?: boolean },
   /** Exercise modality — duration exercises get no e1RM anchor (seconds ≠ reps). */
   exerciseType?: ExerciseType,
   /**
@@ -626,8 +647,10 @@ export async function fetchExerciseHistory(
     .select(`
       id,
       exercise_id,
+      location_id,
       workout_sessions!inner (
         id,
+        location_id,
         completed_at,
         started_at,
         state,
@@ -656,7 +679,7 @@ export async function fetchExerciseHistory(
     // instead of spending window slots (the false-cold-start starvation).
     .limit(HISTORY_BLOCK_FETCH_LIMIT);
 
-  if (error || !historyBlocks || historyBlocks.length === 0) {
+  if (error || !historyBlocks || (historyBlocks.length === 0 && !scope?.confirmedOnly)) {
     return null;
   }
 
@@ -664,6 +687,7 @@ export async function fetchExerciseHistory(
   const scopeConfig: HistoryScopeConfig | undefined = scope
     ? {
         scope: scope.progressionScope,
+        confirmedOnly: scope.confirmedOnly,
         currentLocationId: scope.currentLocationId,
         legacy: resolveLegacyLocationAttribution(summarizeLocationUsage(blocks).usageCounts),
       }

@@ -316,7 +316,7 @@ export function ExerciseDetailsModal({
   const sessionCount = sessions?.length ?? 0;
   const isDuration =
     getExerciseProp(exercise, 'exerciseType', 'exercise_type') === 'duration_based';
-  const lastSessionSummary = buildLastSessionSummary(sessions?.[0], unit, isDuration);
+  const lastSessionSummary = buildLastSessionSummary(viewSessions?.[0], unit, isDuration);
 
   return (
     <div

@@ -25,7 +25,7 @@
  * fetches happen on mount.
  */
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { IconArrowsExchange, IconLoader2, IconPlus, IconX } from '@tabler/icons-react';
 import { createUntypedClient } from '@/lib/supabase/client';
@@ -76,6 +76,9 @@ import {
 import { runNavigateFirstStart, type PendingWorkoutPreviewExercise } from '@/lib/training/pendingWorkoutStart';
 import { estimateRepsForWeight, recommendSessionStart } from '@/services/setRecommender';
 import { markGymChosen } from '@/lib/geo/gymChoice';
+import { getGymPosition } from '@/lib/geo/currentPosition';
+import { chooseAutoGym } from '@/services/gymAutoSelect';
+import { deriveProgressionScope, resolveEffectiveLocation } from '@/services/progressionScope';
 import { useMuscleRecovery } from '@/hooks/useMuscleRecovery';
 import {
   exerciseSafetyForAreas,
@@ -106,11 +109,20 @@ interface SheetExercise {
   default_rir: number | null;
   hypertrophy_tier: string | null;
   equipment_required: string[] | null;
+  progression_scope_override?: 'global' | 'local' | null;
   is_bodyweight: boolean | null;
   exercise_type: ExerciseType | null;
   position_stress?: PositionStress | null;
   spinal_loading?: string | null;
   contraindications?: string[] | null;
+}
+
+function historyKey(exercise: SheetExercise, gymId: string | null) {
+  const local = gymId && deriveProgressionScope({
+    name: exercise.name, equipmentRequired: exercise.equipment_required,
+    isBodyweight: exercise.is_bodyweight, scopeOverride: exercise.progression_scope_override,
+  }) === 'local';
+  return local ? `${exercise.id}@${gymId}` : exercise.id;
 }
 
 /** Shape the location substitution pass consumes. */
@@ -463,13 +475,13 @@ export function SuggestedWorkoutSheet({ isOpen, onClose, autoStart = false }: Su
           supabase
             .from('exercises')
             .select(
-              'id, name, primary_muscle, secondary_muscles, movement_pattern, mechanic, default_rep_range, default_rir, hypertrophy_tier, equipment_required, is_bodyweight, exercise_type, position_stress, spinal_loading, contraindications'
+              'id, name, primary_muscle, secondary_muscles, movement_pattern, mechanic, default_rep_range, default_rir, hypertrophy_tier, equipment_required, is_bodyweight, exercise_type, position_stress, spinal_loading, contraindications, progression_scope_override'
             )
             .is('deleted_at', null) // hide merge-soft-deleted duplicates
             .order('name'),
           supabase
             .from('exercise_blocks')
-            .select('exercise_id, set_logs(weight_kg, reps, is_warmup, set_type), workout_sessions!inner(user_id, started_at, state)')
+            .select('exercise_id, location_id, set_logs(location_id, weight_kg, reps, is_warmup, set_type), workout_sessions!inner(user_id, started_at, state, location_id, is_deload)')
             .eq('workout_sessions.user_id', userId)
             .gte('workout_sessions.started_at', ninetyDaysAgo.toISOString()),
           supabase
@@ -536,8 +548,9 @@ export function SuggestedWorkoutSheet({ isOpen, onClose, autoStart = false }: Su
         const topSets = new Map<string, LastTopSet>();
         for (const block of (usageRes.data ?? []) as {
           exercise_id: string;
-          set_logs?: { weight_kg: number | null; reps: number | null; is_warmup?: boolean | null; set_type?: string | null }[] | null;
-          workout_sessions: { started_at: string; state?: string | null };
+          location_id?: string | null;
+          set_logs?: { location_id?: string | null; weight_kg: number | null; reps: number | null; is_warmup?: boolean | null; set_type?: string | null }[] | null;
+          workout_sessions: { started_at: string; state?: string | null; location_id?: string | null; is_deload?: boolean };
         }[]) {
           if (block.workout_sessions.state !== 'completed') continue;
           const at = new Date(block.workout_sessions.started_at).getTime();
@@ -546,6 +559,24 @@ export function SuggestedWorkoutSheet({ isOpen, onClose, autoStart = false }: Su
             const top = topWorkingSet(block.set_logs ?? [], exerciseTypeById.get(block.exercise_id));
             if (top) topSets.set(block.exercise_id, top);
             else topSets.delete(block.exercise_id);
+          }
+          // Keep the date and load together for each machine. Changing gyms
+          // then switches both the preview and the immediate Start prefill.
+          if (!block.workout_sessions.is_deload) {
+            const inherited = resolveEffectiveLocation(block.location_id, block.workout_sessions.location_id);
+            const sets = block.set_logs ?? [];
+            const gyms = new Set(sets.map((set) => set.location_id ?? inherited));
+            for (const gym of Array.from(gyms)) {
+              if (!gym) continue;
+              const track = `${block.exercise_id}@${gym}`;
+              if (at <= (completedAt.get(track) ?? 0)) continue;
+              const top = topWorkingSet(sets.filter((set) => (set.location_id ?? inherited) === gym),
+                exerciseTypeById.get(block.exercise_id));
+              if (top) {
+                completedAt.set(track, at);
+                topSets.set(track, top);
+              }
+            }
           }
           const key = block.workout_sessions.started_at;
           const ids = bySession.get(key) ?? [];
@@ -779,13 +810,36 @@ export function SuggestedWorkoutSheet({ isOpen, onClose, autoStart = false }: Su
     );
   };
 
+  const checkedLocations = useRef<TrainingLocationRow[] | null>(null);
+  // Correct the last-used default before Start when access is already
+  // granted. Never interrupt a manual selection or a workout being launched.
+  useEffect(() => {
+    if (!isOpen || isStarting || isAddingLocation || locationChosen || locations.length < 2) return;
+    if (checkedLocations.current === locations) return;
+    if (!locations.some((gym) => gym.latitude != null && gym.longitude != null)) return;
+    let cancelled = false;
+    void getGymPosition(false).then((position) => {
+      if (cancelled) return;
+      checkedLocations.current = locations;
+      const gym = chooseAutoGym({
+        gyms: locations, position, currentGymId: selectedLocationId,
+        chosenManually: false, hasLoggedSets: false,
+      });
+      if (gym) {
+        setSelectedLocationId(gym);
+        setAiRequested(true);
+      }
+    });
+    return () => { cancelled = true; };
+  }, [isOpen, isStarting, isAddingLocation, locationChosen, locations, selectedLocationId]);
+
   // Switching locations re-runs the plan build (and its substitution pass)
   // so the preview and est. set counts update immediately.
   const handleSelectLocation = (locationId: string) => {
     setAutoStartPending(false);
+    setLocationChosen(true);
     if (locationId === selectedLocationId) return;
     setSelectedLocationId(locationId);
-    setLocationChosen(true);
     if (aiPlan) setAiRequested(true);
   };
 
@@ -985,7 +1039,11 @@ export function SuggestedWorkoutSheet({ isOpen, onClose, autoStart = false }: Su
             // seeding, which the engine flags low-confidence. Cross-exercise
             // transfer candidates are the ones the sheet loaded, so the start
             // writes the same "Starts at ~X" the preview showed.
-            const weightRec = estimatePickStart(exercise, pick, profile, transferCandidates);
+            const track = historyKey(exercise, selectedLocationId);
+            const machineAtGym = track !== exercise.id;
+            const lastTop = lastTopSets.get(track) ?? null;
+            const weightRec = machineAtGym ? null : estimatePickStart(exercise, pick, profile, transferCandidates);
+            if (machineAtGym) suggestedWeight = lastTop?.weightKg ?? 0;
             if (weightRec) {
               suggestedWeight =
                 weightRec.confidence === 'find_working_weight'
@@ -1013,7 +1071,7 @@ export function SuggestedWorkoutSheet({ isOpen, onClose, autoStart = false }: Su
             if (injuryLine) reason += ` · ${injuryLine}`;
 
             let warmupSets: WarmupSet[] = [];
-            if (isNewSession && blocks.length === 0) {
+            if (isNewSession && blocks.length === 0 && (!machineAtGym || suggestedWeight > 0)) {
               warmupSets = generateWarmupProtocol({
                 workingWeight: suggestedWeight > 0 ? suggestedWeight : 60,
                 exercise: {
@@ -1050,9 +1108,6 @@ export function SuggestedWorkoutSheet({ isOpen, onClose, autoStart = false }: Su
             // A lift with history opens from its last best set, through the
             // engine's own session-start rule (the stored target above is the
             // profile estimate; the workout card re-anchors on history).
-            const lastTop = hasCompletedLift(exercise.id, lastCompletedAt)
-              ? lastTopSets.get(exercise.id) ?? null
-              : null;
             const fromHistory =
               lastTop && exercise.exercise_type !== 'duration_based' && !exercise.is_bodyweight
                 ? recommendSessionStart({
@@ -1394,6 +1449,8 @@ export function SuggestedWorkoutSheet({ isOpen, onClose, autoStart = false }: Su
               const sub = pick.substitution;
               const activeSub = isActiveSubstitution(pick);
               const showOptions = swapOptionsFor === pick.exerciseId && !!sub;
+              const track = historyKey(exercise, selectedLocationId);
+              const machineAtGym = track !== exercise.id;
               return (
                 <div
                   key={pick.exerciseId}
@@ -1414,14 +1471,17 @@ export function SuggestedWorkoutSheet({ isOpen, onClose, autoStart = false }: Su
                         {rirTargetLabel(pick.targetRir, beginner)}
                       </span>
                       <span className="block text-caption text-ink-2" data-testid="suggested-pick-why">
-                        {pickWhyLine({
-                          isRecent: hasCompletedLift(exercise.id, lastCompletedAt),
-                          lastDoneAt: lastCompletedAt.has(exercise.id)
-                            ? new Date(lastCompletedAt.get(exercise.id)!)
+                        {machineAtGym && !lastTopSets.has(track) && lastCompletedAt.has(exercise.id)
+                          ? `No confirmed sets at ${selectedLocation?.name ?? 'this gym'} yet. Enter a starting weight.`
+                          : pickWhyLine({
+                          isRecent: hasCompletedLift(track, lastCompletedAt),
+                          lastDoneAt: lastCompletedAt.has(track)
+                            ? new Date(lastCompletedAt.get(track)!)
                             : null,
-                          lastTopSet: lastTopSets.get(exercise.id) ?? null,
+                          lastTopSet: lastTopSets.get(track) ?? null,
                           muscleLabel: muscleName(pick.muscle),
                           rec: (() => {
+                            if (machineAtGym) return null;
                             const r = estimatePickStart(exercise, pick, profile, transferCandidates);
                             return r
                               ? { ...r, recommendedWeight: capToLocationDumbbells(r.recommendedWeight, exercise, selectedLocation?.dumbbell_max_kg) }
