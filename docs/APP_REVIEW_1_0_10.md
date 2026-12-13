@@ -11,6 +11,9 @@ The December 11 review of build 9 on an iPad Air 11-inch (M3) used submission ID
 - [ ] Check More → You → Health and nutrition sources as the review account. Follow external links and return to the app. Expand Sources and methods on Train, nutrition, sleep and blood pressure. Check legibility in both iPad orientations.
 - [ ] Check progress photos on iOS. Use three consented test images, try AI align, cancel and return to Originals. Verify signed image reads, local model loading and memory use in the actual webview.
 - [ ] Verify the privacy disclosures and review credentials, upload the verified archive and select it for review.
+- [ ] Check that the production privacy policy covers optional gym coordinates. Under Settings → Training → Gym equipment & locations, forget coordinates for a test gym and verify that its equipment and workouts remain.
+- [ ] Check the deletion dialog under Settings → Account. Open Manage Apple subscriptions, return, and cancel the dialog. Check that the terms distinguish web billing from App Store billing and explain that the signup trial returns to Free.
+- [ ] Confirm that the saved review notes still point to Continue and Health and nutrition sources and that App Store Connect shows build 10 for resubmission.
 
 ## Draft reply after verification
 

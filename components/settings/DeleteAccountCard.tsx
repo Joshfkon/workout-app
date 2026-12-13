@@ -75,20 +75,33 @@ export function DeleteAccountCard() {
             all of your data — workouts, history, body composition, nutrition, and settings. This action
             cannot be undone.
           </p>
-          <p className="text-caption text-ink-3">
-            If you have a paid subscription, it is cancelled as part of deleting your account.
-          </p>
+          <div className="rounded-lg bg-status-warn-tint p-3 text-body text-ink">
+            <p>
+              <strong>Deleting your account does not cancel an App Store subscription.</strong>
+              {' '}Apple will keep billing you until you cancel. If you subscribed through Apple,
+              cancel there before deleting your account. We automatically cancel subscriptions
+              billed through our website.
+            </p>
+            <a
+              href="https://apps.apple.com/account/subscriptions"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="mt-1 inline-flex min-h-[44px] items-center font-semibold text-action underline"
+            >
+              Manage Apple subscriptions
+            </a>
+          </div>
 
           <div>
-            <label className="block text-body text-ink-2 mb-1.5">
+            <label htmlFor="delete-account-confirm" className="block text-body text-ink-2 mb-1.5">
               Type <span className="font-mono font-semibold text-ink">DELETE</span> to confirm
             </label>
             <Input
+              id="delete-account-confirm"
               value={confirmText}
               onChange={(e) => setConfirmText(e.target.value)}
               placeholder="DELETE"
               disabled={isDeleting}
-              autoFocus
             />
           </div>
 
