@@ -55,7 +55,20 @@ export const UNRATED_EXCLUDED = null;
  * level, so legacy no-feedback sets would silently read as RIR 3 and receive
  * effort credit even when the lifter never rated the set.
  */
-export function rirFromFeedback(feedback: unknown): number | null {
+export function rirFromFeedback(
+  feedback: unknown,
+  opts: {
+    /**
+     * A set logged with the effort chip left on its pre-selected target
+     * (`rirSource: 'target'`). The logger promises "preset to your target so
+     * logging is one tap — tap another if the set felt different", so pressing
+     * Log on it IS the lifter's rating: 'rated' (default) for volume, recovery
+     * and set anchoring. Analyses that compare effort AGAINST the plan pass
+     * 'unrated', since an untouched preset always equals the plan.
+     */
+    untouchedPreset?: 'rated' | 'unrated';
+  } = {}
+): number | null {
   if (feedback == null) return null;
   let parsed: unknown = feedback;
   if (typeof feedback === 'string') {
@@ -66,7 +79,9 @@ export function rirFromFeedback(feedback: unknown): number | null {
     }
   }
   if (typeof parsed !== 'object' || parsed === null) return null;
-  if ((parsed as Partial<SetFeedback>).rirSource === 'target') return null;
+  if (opts.untouchedPreset === 'unrated' && (parsed as Partial<SetFeedback>).rirSource === 'target') {
+    return null;
+  }
   const rir = (parsed as Partial<SetFeedback>).repsInTank;
   return typeof rir === 'number' && Number.isFinite(rir) ? rir : null;
 }

@@ -19,8 +19,11 @@ test('planned effort increases alone should not trigger a fatigue warning', () =
 test('different machines and untouched targets are not comparable ratings', () => {
   expect(calculateRirDrift([week(3,3), week(3,2), week(3,0,'B')]).drift).toBe(0);
   expect(calculateRirDrift([week(3,3), week(3,2), week(3,0,'A','target')]).drift).toBe(0);
+  // Untouched presets carry no drift signal (they equal the plan), but logging
+  // with the preset is still the lifter's rating for volume and set anchoring.
   const feedback = { repsInTank: 2, rirSource: 'target' };
-  expect(isRirLogged({ feedback, rpe: 7.5 })).toBe(false);
-  expect(rirFromFeedback(feedback)).toBeNull();
+  expect(rirFromFeedback(feedback, { untouchedPreset: 'unrated' })).toBeNull();
+  expect(rirFromFeedback(feedback)).toBe(2);
+  expect(isRirLogged({ feedback, rpe: 7.5 })).toBe(true);
   expect(isRirLogged({ feedback: { repsInTank: 2 }, rpe: 7.5 })).toBe(true);
 });

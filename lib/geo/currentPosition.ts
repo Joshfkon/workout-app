@@ -49,7 +49,18 @@ function hasNativeGeolocation(): boolean {
  * decided ('prompt'); a prior denial resolves null without re-asking (iOS
  * would not show the dialog again anyway).
  */
-async function getNativePosition(timeoutMs: number, allowPrompt: boolean): Promise<PositionFix | null> {
+/** How hard to try for a fix. The default is a fresh, high-accuracy reading. */
+export interface PositionOptions {
+  highAccuracy?: boolean;
+  /** Accept a fix the OS already has, up to this old (ms). 0 = fresh only. */
+  maximumAgeMs?: number;
+}
+
+async function getNativePosition(
+  timeoutMs: number,
+  allowPrompt: boolean,
+  opts: PositionOptions = {}
+): Promise<PositionFix | null> {
   const { Geolocation } = await import('@capacitor/geolocation');
 
   let status = await Geolocation.checkPermissions();
@@ -64,9 +75,9 @@ async function getNativePosition(timeoutMs: number, allowPrompt: boolean): Promi
   }
 
   const pos = await Geolocation.getCurrentPosition({
-    enableHighAccuracy: true,
+    enableHighAccuracy: opts.highAccuracy ?? true,
     timeout: timeoutMs,
-    maximumAge: 0,
+    maximumAge: opts.maximumAgeMs ?? 0,
   });
   return {
     latitude: pos.coords.latitude,
@@ -82,7 +93,11 @@ async function getNativePosition(timeoutMs: number, allowPrompt: boolean): Promi
  *
  * A cached position can belong to the place the lifter just left.
  */
-export async function getCurrentPositionSafe(timeoutMs = 8000, allowPrompt = true): Promise<PositionFix | null> {
+export async function getCurrentPositionSafe(
+  timeoutMs = 8000,
+  allowPrompt = true,
+  opts: PositionOptions = {}
+): Promise<PositionFix | null> {
   if (!allowPrompt && !hasNativeGeolocation()) {
     try {
       const permission = await navigator.permissions.query({ name: 'geolocation' });
@@ -105,7 +120,7 @@ export async function getCurrentPositionSafe(timeoutMs = 8000, allowPrompt = tru
         // No outer timer here: the first call may be sitting on the iOS
         // permission dialog, which the user can take as long as they like to
         // answer. The plugin's own `timeout` bounds the fix itself.
-        getNativePosition(timeoutMs, allowPrompt).then(settle, () => settle(null));
+        getNativePosition(timeoutMs, allowPrompt, opts).then(settle, () => settle(null));
         return;
       }
 
@@ -129,7 +144,11 @@ export async function getCurrentPositionSafe(timeoutMs = 8000, allowPrompt = tru
           clearTimeout(fallback);
           settle(null);
         },
-        { enableHighAccuracy: true, timeout: timeoutMs, maximumAge: 0 }
+        {
+          enableHighAccuracy: opts.highAccuracy ?? true,
+          timeout: timeoutMs,
+          maximumAge: opts.maximumAgeMs ?? 0,
+        }
       );
     } catch {
       settle(null);
@@ -137,13 +156,27 @@ export async function getCurrentPositionSafe(timeoutMs = 8000, allowPrompt = tru
   });
 }
 
-/** Retry one stale or coarse reading. Never retry a permission prompt. */
+/** A fix recent and accurate enough to pick a gym from. */
+export const GYM_FIX_MAX_AGE_MS = 60_000;
+
+/**
+ * The phone's position for choosing a gym. First a fresh high-accuracy fix;
+ * if that fails or comes back stale or coarse, one retry that also accepts
+ * the OS's normal-accuracy or cached fix — still no older than
+ * GYM_FIX_MAX_AGE_MS and no coarser than AUTO_SELECT_MAX_ACCURACY_M. Indoors a
+ * fresh satellite lock often doesn't arrive within the timeout, and with no
+ * fix the workout silently stayed on the last-used gym. Never retries a
+ * permission prompt.
+ */
 export async function getGymPosition(allowPrompt = true): Promise<PositionFix | null> {
   const usable = (fix: PositionFix | null): fix is PositionFix =>
-    !!fix && Date.now() - fix.takenAt <= 60_000 &&
+    !!fix && Date.now() - fix.takenAt <= GYM_FIX_MAX_AGE_MS &&
     fix.accuracyM >= 0 && fix.accuracyM <= AUTO_SELECT_MAX_ACCURACY_M;
   const first = await getCurrentPositionSafe(8000, allowPrompt);
-  if (!first || usable(first)) return first;
-  const second = await getCurrentPositionSafe(8000, false);
+  if (usable(first)) return first;
+  const second = await getCurrentPositionSafe(8000, false, {
+    highAccuracy: false,
+    maximumAgeMs: GYM_FIX_MAX_AGE_MS,
+  });
   return usable(second) ? second : null;
 }

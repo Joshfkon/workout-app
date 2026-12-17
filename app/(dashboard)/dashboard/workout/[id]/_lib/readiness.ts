@@ -318,6 +318,40 @@ export function coarseRecovery(
 }
 
 /**
+ * Members of a coarse group that exist for the recovery channel but never
+ * carry training volume (rotator_cuff rides shoulders for display only), so
+ * their freshness says nothing about whether the group can still gain sets.
+ */
+const NON_VOLUME_CHILDREN: ReadonlySet<StandardMuscleGroup> = new Set<StandardMuscleGroup>(['rotator_cuff']);
+
+/**
+ * Hours until the FIRST trainable member of a coarse group is ready — the
+ * question behind "can this group still reach MEV today?". Worst-of-children
+ * ({@link coarseRecovery}) is right for the readiness dot, but it would lock
+ * Shoulders below MEV because the rear delts are fatigued while front and side
+ * delts — whose sets count toward the same group — are ready now.
+ *
+ * `reachable` limits the check to members the user's exercises can feed; when
+ * none of them qualify the worst-of-children reading is used.
+ */
+export function coarseEarliestReadyHours(
+  coarse: CoarseMuscle,
+  history: RecoverySession[],
+  now: Date,
+  config: RecoveryConfig,
+  reachable?: ReadonlySet<StandardMuscleGroup>
+): number {
+  let best: number | null = null;
+  for (const child of COARSE_CHILDREN[coarse]) {
+    if (NON_VOLUME_CHILDREN.has(child)) continue;
+    if (reachable && !reachable.has(child)) continue;
+    const hours = hoursUntilReadinessThreshold(computeMuscleRecovery(history, child, now, config));
+    if (best === null || hours < best) best = hours;
+  }
+  return best ?? hoursUntilReadinessThreshold(coarseRecovery(coarse, history, now, config));
+}
+
+/**
  * Actionability sort: by {@link readinessTier} (fresh-with-deficit > fresh >
  * unknown > recovering > fatigued), then score, then the bigger volume gap.
  */

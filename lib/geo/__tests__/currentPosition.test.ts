@@ -69,6 +69,25 @@ describe('getCurrentPositionSafe — native shell', () => {
     }));
   });
 
+  it('falls back to a recent normal-accuracy fix when no fresh GPS lock arrives indoors', async () => {
+    mockCheckPermissions.mockResolvedValue({ location: 'granted' });
+    mockGetCurrentPosition
+      .mockRejectedValueOnce(new Error('timeout'))
+      .mockResolvedValueOnce({ coords: { latitude: 40, longitude: -75, accuracy: 40 }, timestamp: Date.now() - 20_000 });
+    expect(await getGymPosition()).toMatchObject({ latitude: 40, longitude: -75 });
+    expect(mockGetCurrentPosition).toHaveBeenNthCalledWith(2, expect.objectContaining({
+      enableHighAccuracy: false, maximumAge: 60_000,
+    }));
+  });
+
+  it('still rejects a cached fix older than a minute', async () => {
+    mockCheckPermissions.mockResolvedValue({ location: 'granted' });
+    mockGetCurrentPosition
+      .mockRejectedValueOnce(new Error('timeout'))
+      .mockResolvedValueOnce({ coords: { latitude: 40, longitude: -75, accuracy: 40 }, timestamp: Date.now() - 5 * 60_000 });
+    expect(await getGymPosition()).toBeNull();
+  });
+
   it('drops stale readings if the retry is also stale', async () => {
     mockCheckPermissions.mockResolvedValue({ location: 'granted' });
     expect(await getGymPosition()).toBeNull();
