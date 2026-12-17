@@ -25,6 +25,7 @@ import { useReminderSync } from '@/hooks/useReminderSync';
 import { isActiveWorkoutRoute } from './isActiveWorkoutRoute';
 import { AiConsentProvider } from '@/components/ai/AiConsentGate';
 import { BrandGlyph } from '@/components/brand/BrandGlyph';
+import { SubpageBackBar } from './SubpageBackBar';
 
 interface DashboardLayoutClientProps {
   children: React.ReactNode;
@@ -157,6 +158,7 @@ export function DashboardLayoutClient({ children }: DashboardLayoutClientProps) 
 
         {/* Page content */}
         <main className="native-safe-top p-4 pb-[calc(5rem+env(safe-area-inset-bottom))] lg:p-6 lg:pb-6 overflow-x-clip">
+          {!showPendingTab && <SubpageBackBar />}
           {showPendingTab && <TabPendingSkeleton href={pendingTab} />}
           {/* Hidden, not unmounted: a cancelled navigation shows it again as it was. */}
           <div hidden={showPendingTab} className={showPendingTab ? undefined : 'contents'}>

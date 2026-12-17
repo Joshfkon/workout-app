@@ -1266,8 +1266,9 @@ export default function WorkoutPage() {
             : null;
       if (!capture || loggedRir === null) continue;
       // An untouched sensor RIR prefill IS the velocity reading: crossing it
-      // against velocity would only ever agree, so the coach gets no RIR.
-      const coachRir = set.feedback?.rirSource ? null : loggedRir;
+      // against velocity would only ever agree, so the coach gets no RIR. A
+      // logged effort preset is the lifter's own rating and is kept.
+      const coachRir = set.feedback?.rirSource === 'sensor' ? null : loggedRir;
       const block = blocks.find((b) => b.id === set.exerciseBlockId);
       const lastSession = capture.calibrationId
         ? motionHistory.lastSession[capture.calibrationId]?.find((h) => h.setNumber === set.setNumber)
@@ -8348,8 +8349,8 @@ export default function WorkoutPage() {
                     userGoal={userGoal}
                     onRepRangeChange={(range) => handleRepRangeChange(block.id, range)}
                     isAmrapSuggested={
-                      // Show AMRAP when either the suggestion is active OR user already accepted it
-                      (amrapSuggestion?.blockId === block.id && amrapSuggestion?.setNumber === (completedSets.filter(s => s.exerciseBlockId === block.id && s.setType === 'normal').length + 1)) ||
+                      // The last set only becomes a to-failure (AMRAP) set once the
+                      // lifter opts in. Offering it no longer presets 0 RIR.
                       amrapAcceptedBlockId === block.id
                     }
                     amrapPrompt={amrapSuggestion?.blockId === block.id}

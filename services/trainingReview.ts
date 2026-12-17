@@ -122,9 +122,12 @@ export function collect(data: ReviewData, from: string, to: string) {
           samples: [],
         };
         const imported = readImportedEffort(set.feedback);
+        // A set logged with the effort chip left on its preset is the
+        // lifter's rating ("tap another if the set felt different"); only an
+        // untouched motion-sensor estimate is the device's guess, not theirs.
         const effort = imported
           ? imported.rir
-          : !set.feedback || typeof set.feedback !== 'object' || set.feedback.rirSource
+          : !set.feedback || typeof set.feedback !== 'object' || set.feedback.rirSource === 'sensor'
             ? null
             : rirFromFeedback(set.feedback);
         lift.samples.push({
@@ -237,7 +240,7 @@ function explainGap(old: Sample[], recent: Sample[], otherGym: boolean) {
   if (!rated.length)
     return recent.some((s) => s.imported)
       ? 'Imported sets count toward volume. No usable effort ratings came through. Rate one working set next time.'
-      : 'Tap how many reps you had left on one working set next time. Preset effort stays unconfirmed.';
+      : 'Rate how many reps you had left on a working set next time so this lift can be compared.';
   if (!old.length)
     return otherGym
       ? 'Earlier sets were at a different gym. We keep those histories separate.'

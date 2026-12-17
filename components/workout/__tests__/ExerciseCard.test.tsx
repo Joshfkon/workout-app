@@ -3454,7 +3454,8 @@ describe('ExerciseCard round 10: AMRAP note, why-this-weight, beginner wording',
     sets: [],
     unit: 'kg' as const,
     isActive: true,
-    isAmrapSuggested: true,
+    // Offered, not yet accepted: the last set keeps its normal target.
+    isAmrapSuggested: false,
     amrapPrompt: true,
   };
   const asBeginner = () =>
@@ -3468,7 +3469,7 @@ describe('ExerciseCard round 10: AMRAP note, why-this-weight, beginner wording',
     });
   afterEach(() => useUserStore.setState({ user: null }));
 
-  it('shows the AMRAP ask as a quiet inline note with OK / Skip', async () => {
+  it('offers the to-failure last set as an opt-in note with Try it / No thanks', async () => {
     const user = userEvent.setup();
     const onAmrapAccept = jest.fn();
     const onAmrapDismiss = jest.fn();
@@ -3476,8 +3477,10 @@ describe('ExerciseCard round 10: AMRAP note, why-this-weight, beginner wording',
       <ExerciseCard {...lastSetProps} onAmrapAccept={onAmrapAccept} onAmrapDismiss={onAmrapDismiss} />
     );
     expect(screen.getByTestId('amrap-note')).toHaveTextContent(
-      "Last set: go until you can't do another clean rep, so effort is preset to 0 left. It checks how well you judge reps left. Skip to do a normal set."
+      'Optional: take this last set to failure. It checks how well you judge reps left.'
     );
+    expect(screen.getByTestId('amrap-note-ok')).toHaveTextContent('Try it');
+    expect(screen.getByTestId('amrap-note-skip')).toHaveTextContent('No thanks');
     await user.click(screen.getByTestId('amrap-note-ok'));
     expect(onAmrapAccept).toHaveBeenCalledTimes(1);
     await user.click(screen.getByTestId('amrap-note-skip'));
@@ -3486,6 +3489,11 @@ describe('ExerciseCard round 10: AMRAP note, why-this-weight, beginner wording',
 
   it('shows no AMRAP note unless the page asks for it', () => {
     render(<ExerciseCard {...lastSetProps} amrapPrompt={false} />);
+    expect(screen.queryByTestId('amrap-note')).not.toBeInTheDocument();
+  });
+
+  it('hides the offer once the lifter has opted in', () => {
+    render(<ExerciseCard {...lastSetProps} isAmrapSuggested={true} />);
     expect(screen.queryByTestId('amrap-note')).not.toBeInTheDocument();
   });
 
@@ -3501,7 +3509,7 @@ describe('ExerciseCard round 10: AMRAP note, why-this-weight, beginner wording',
       />
     );
     expect(screen.getByTestId('amrap-note')).toHaveTextContent(
-      'Last set: do as many reps as you can with good form. Skip to do a normal set.'
+      'Optional: do this last set for as many reps as you can with good form.'
     );
     // Expanded history: "Estimated max", not "Estimated 1RM".
     await user.click(screen.getByText(/last session/i));

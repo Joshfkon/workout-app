@@ -5,6 +5,9 @@ import { getLocalDateString } from '@/lib/utils';
 import { readImportPages } from '@/services/importExport';
 import { shiftDay, type ReviewData, type ReviewSession } from '@/services/trainingReview';
 
+/** Paging order for tables without an `id` column (keyed by user + day). */
+const PAGE_KEY: Record<string, string> = { food_day_reviews: 'day' };
+
 export async function loadReview(user: string, since: string, until: string): Promise<ReviewData> {
   const db = createUntypedClient();
   const missing: string[] = [];
@@ -13,7 +16,7 @@ export async function loadReview(user: string, since: string, until: string): Pr
       return await readImportPages(() => {
         const q = db.from(table).select(fields).eq('user_id', user);
         return date ? q.gte(date, since).lte(date, until).order(date) : q;
-      });
+      }, PAGE_KEY[table] ?? 'id');
     } catch {
       missing.push(table.replaceAll('_', ' '));
       return [];

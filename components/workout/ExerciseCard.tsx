@@ -5466,20 +5466,18 @@ export const ExerciseCard = memo(function ExerciseCard({
                   Suggested numbers — tap one or use − / + to change it before you log.
                 </p>
               )}
-              {activeIsAmrap && amrapPrompt && (
-                // Quiet inline note, not a card: the last set's ask, with
-                // its reason in plain words. Same choices as before — OK
-                // keeps the AMRAP prefill, Skip drops it.
+              {pendingSetsCount === 1 && amrapPrompt && !isAmrapSuggested && (
+                // Quiet inline OFFER, not a default: the last set keeps the
+                // normal target unless the lifter opts in. Accepting presets
+                // effort to 0 left; "No thanks" drops the offer.
                 <div
                   className="flex items-center justify-between gap-2 px-1 text-caption text-ink-2"
                   data-testid="amrap-note"
                 >
                   <span>
                     {beginner
-                      ? 'Last set: do as many reps as you can with good form. Skip to do a normal set.'
-                      // Says why reps and effort come pre-set to failure (UX panel: "the 0
-                      // reps-in-reserve preset and the AMRAP note are unexplained").
-                      : 'Last set: go until you can\'t do another clean rep, so effort is preset to 0 left. It checks how well you judge reps left. Skip to do a normal set.'}
+                      ? 'Optional: do this last set for as many reps as you can with good form.'
+                      : 'Optional: take this last set to failure. It checks how well you judge reps left.'}
                   </span>
                   <span className="flex flex-shrink-0 gap-3">
                     {onAmrapAccept && (
@@ -5489,7 +5487,7 @@ export const ExerciseCard = memo(function ExerciseCard({
                         className="font-medium text-action"
                         data-testid="amrap-note-ok"
                       >
-                        OK
+                        Try it
                       </button>
                     )}
                     {onAmrapDismiss && (
@@ -5499,7 +5497,7 @@ export const ExerciseCard = memo(function ExerciseCard({
                         className="text-ink-2 hover:text-ink"
                         data-testid="amrap-note-skip"
                       >
-                        Skip
+                        No thanks
                       </button>
                     )}
                   </span>
