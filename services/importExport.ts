@@ -12,13 +12,18 @@
 
 /** Fetch a fresh builder per page. A stable primary key breaks ties when
  * many meals or workouts share a date. Fail closed on truncated clients. */
-export async function readImportPages<T = any>(query: () => any): Promise<T[]> {
+/**
+ * Read every row of a query, 500 at a time. Paging needs a stable order:
+ * `orderKey` defaults to `id`; tables keyed otherwise (food_day_reviews is
+ * keyed by user + day) must pass a column that is unique per user.
+ */
+export async function readImportPages<T = any>(query: () => any, orderKey = 'id'): Promise<T[]> {
   const rows: T[] = [];
   const size = 500;
   for (;;) {
     const q = query();
     const paged = typeof q.range === 'function';
-    const { data, error } = await (paged ? q.order('id').range(rows.length, rows.length + size - 1) : q);
+    const { data, error } = await (paged ? q.order(orderKey).range(rows.length, rows.length + size - 1) : q);
     if (error || !Array.isArray(data)) throw error ?? new Error('Incomplete history');
     if (!paged && data.length >= 1000) throw new Error('Pagination required for this history');
     rows.push(...data);
