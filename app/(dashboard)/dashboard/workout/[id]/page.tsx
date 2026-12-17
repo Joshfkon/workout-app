@@ -8348,8 +8348,8 @@ export default function WorkoutPage() {
                     userGoal={userGoal}
                     onRepRangeChange={(range) => handleRepRangeChange(block.id, range)}
                     isAmrapSuggested={
-                      // Show AMRAP when either the suggestion is active OR user already accepted it
-                      (amrapSuggestion?.blockId === block.id && amrapSuggestion?.setNumber === (completedSets.filter(s => s.exerciseBlockId === block.id && s.setType === 'normal').length + 1)) ||
+                      // The last set only becomes a to-failure (AMRAP) set once the
+                      // lifter opts in. Offering it no longer presets 0 RIR.
                       amrapAcceptedBlockId === block.id
                     }
                     amrapPrompt={amrapSuggestion?.blockId === block.id}
