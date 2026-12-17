@@ -166,11 +166,16 @@ test('repeated high strain with falling reps can reduce work but discomfort take
   h.sessions[0].exercise_blocks[0].set_logs[0].feedback!.discomfort = {} as never;
   expect(reviewTraining(h, end).muscles[0]).toMatchObject({ change: 0, caution: true });
 });
-test('no matching from other gyms, deloads, preset or timed work', () => {
+test('a set logged with the effort preset counts as rated', () => {
+  const h = history();
+  h.sessions.forEach((x) => x.exercise_blocks[0].set_logs.forEach((s) => (s.feedback!.rirSource = 'target')));
+  expect(reviewTraining(h, end)).toEqual(reviewTraining(history(), end));
+});
+test('no matching from other gyms, deloads, sensor-only effort or timed work', () => {
   const h = history();
   h.sessions[0].is_deload = true;
   h.sessions[1].exercise_blocks[0].set_logs.forEach((s) => (s.location_id = 'other'));
-  h.sessions[2].exercise_blocks[0].set_logs.forEach((s) => (s.feedback!.rirSource = 'target'));
+  h.sessions[2].exercise_blocks[0].set_logs.forEach((s) => (s.feedback!.rirSource = 'sensor'));
   h.sessions[3].exercise_blocks[0].exercises!.exercise_type = 'duration_based';
   expect(reviewTraining(h, end).ranks.every((l) => l.matched === null)).toBe(true);
   expect(reviewTraining(h, end).muscles.every((m) => m.change === 0)).toBe(true);
