@@ -300,9 +300,9 @@ export function isRirLogged(set: {
   rpe?: number | null;
   feedback?: { repsInTank?: number | null; rirSource?: string } | null;
 }): boolean {
-  // The logger also fills RPE from the preset, so checking RPE alone
-  // would mistake the plan for a measurement.
-  if (set.feedback?.rirSource === 'target') return false;
+  // Logging with the chip left on its preset is the lifter confirming that
+  // effort ("tap another if the set felt different"), so it counts as rated
+  // and anchors the next set (withinSessionAnchor).
   return set.feedback?.repsInTank != null || set.rpe != null;
 }
 

@@ -34,6 +34,7 @@ import type { ExerciseBlockWithExercise } from '@/app/(dashboard)/dashboard/work
 import { computeSleepWindowMultiplier, recoveryConfigFor } from '@/services/muscleRecovery';
 import {
   applyFrozenOrder,
+  coarseEarliestReadyHours,
   coarseRecovery,
   hoursUntilReadinessThreshold,
   readinessScore,
@@ -386,9 +387,18 @@ export function useWorkoutMuscleVolume({
           plannedSets: round1Sets(plannedRaw),
           projectedSets,
           projectedZone,
+          // Locked only when NO trainable part of the group can recover
+          // today: fatigued rear delts don't lock Shoulders while the front
+          // and side delts can still add sets.
           deficitLockedIn: isDeficitLockedIn({
             projectedBelowMin: projectedZone === 'below_mev',
-            readyInHours,
+            readyInHours: coarseEarliestReadyHours(
+              row.muscle as CoarseMuscle,
+              recoveryHistory,
+              now,
+              recoveryConfig,
+              reachable
+            ),
             hoursLeftInDay,
           }),
         };

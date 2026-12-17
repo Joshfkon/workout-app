@@ -8,7 +8,8 @@ export type EffortSamples = Record<string, number[]>;
 export function recordEffort(samples: EffortSamples, exercise: string, target: number,
   set: { feedback?: unknown; location_id?: string | null; set_type?: string | null; is_warmup: boolean }) {
   if (set.is_warmup || (set.set_type ?? 'normal') !== 'normal' || !Number.isFinite(target)) return;
-  const rir = rirFromFeedback(set.feedback);
+  // An untouched preset equals the plan, so it says nothing about drift from it.
+  const rir = rirFromFeedback(set.feedback, { untouchedPreset: 'unrated' });
   if (rir == null || rir < 0 || rir > 4) return;
   const key = JSON.stringify([exercise, set.location_id ?? null]);
   (samples[key] ??= []).push(rir - Math.min(4, Math.max(0, target)));
