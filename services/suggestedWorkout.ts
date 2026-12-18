@@ -480,7 +480,11 @@ export function repRangeFor(exercise: SuggestedExerciseInput): [number, number] 
  * Athlete Mode (see services/exerciseSafety.ts).
  */
 export function targetRirFor(exercise: SuggestedExerciseInput, baseRir: number): number {
-  return Math.max(baseRir, getRIRFloor({ name: exercise.name, equipment: Array.isArray(exercise.equipment) ? null : exercise.equipment }));
+  return Math.max(baseRir, getRIRFloor({
+    name: exercise.name,
+    equipment: Array.isArray(exercise.equipment) ? null : exercise.equipment,
+    mechanic: exercise.mechanic,
+  }));
 }
 
 interface RankedMuscle extends SuggestedMuscleInput {
