@@ -50,6 +50,11 @@ export interface SanityCheckResult {
  */
 export interface SanityCheckSetLog {
   exerciseName: string;
+  /**
+   * The exercise's recorded equipment (exercises.equipment). Lets a machine
+   * whose name reads like a barbell lift skip the protect-tier warnings.
+   */
+  exerciseEquipment?: string | null;
   weight: number;
   reps: number;
   reportedRIR: number;
@@ -84,7 +89,7 @@ export function checkSetSanity(
   set: SanityCheckSetLog,
   context: SanityCheckContext
 ): SanityCheckResult | null {
-  const tier = getFailureSafetyTier(set.exerciseName);
+  const tier = getFailureSafetyTier({ name: set.exerciseName, equipment: set.exerciseEquipment });
 
   // Check in order of priority (most important first)
 

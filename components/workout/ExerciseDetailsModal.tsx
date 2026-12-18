@@ -112,7 +112,7 @@ function DetailHeaderMeta({
   // Caution flag (failure-safety tier) with its reason — the metadata the
   // workout card's header line used to badge ("Caution"/"Protect"); the card
   // now signals it only via the amber (i) tint and points here for the why.
-  const safetyTier = getFailureSafetyTier(exercise.name);
+  const safetyTier = getFailureSafetyTier(exercise);
   const safetyInfo = getTierDisplayInfo(safetyTier);
   const isCautioned = safetyTier !== 'push_freely';
 

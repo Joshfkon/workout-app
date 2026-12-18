@@ -53,6 +53,88 @@ describe('getFailureSafetyTier', () => {
     });
   });
 
+  // Regression: dumbbell ISOLATION was "Free weight compounds, keep 1 RIR"
+  // when the name said "Dumbbell", but "Safe to Fail" when it didn't
+  // ("Dumbbell Curl" vs "Hammer Curl"). Isolation is safe to fail either way.
+  describe('dumbbell / kettlebell isolation', () => {
+    it.each([
+      'Dumbbell Curl',
+      'Incline Dumbbell Curl',
+      'Dumbbell Fly',
+      'Dumbbell Kickback',
+      'Dumbbell Shrug',
+      'Dumbbell Side Bend',
+      'Dumbbell Wrist Curl',
+      'Dumbbell Lateral Raise',
+      'Triceps Extension (Dumbbell)',
+      'Hammer Curl',
+      'Lateral Raise',
+    ])('classifies "%s" as push_freely', (exerciseName) => {
+      expect(getFailureSafetyTier(exerciseName)).toBe('push_freely');
+    });
+
+    it('uses mechanic when the exercise provides it', () => {
+      expect(getFailureSafetyTier({ name: 'Dumbbell Pullover', mechanic: 'isolation' })).toBe('push_freely');
+      expect(getFailureSafetyTier({ name: 'Dumbbell Pullover', mechanic: 'compound' })).toBe('push_cautiously');
+      // An explicit compound mechanic beats an isolation-sounding word.
+      expect(getFailureSafetyTier({ name: 'Dumbbell Curl to Press', mechanic: 'compound' })).toBe('push_cautiously');
+    });
+
+    it('keeps dumbbell compounds cautious', () => {
+      expect(getFailureSafetyTier('Dumbbell Shoulder Press')).toBe('push_cautiously');
+      expect(getFailureSafetyTier('Dumbbell Row')).toBe('push_cautiously');
+      expect(getFailureSafetyTier('Incline Dumbbell Press')).toBe('push_cautiously');
+    });
+
+    it('treats recorded dumbbell / kettlebell equipment as cautious, not protect', () => {
+      expect(getFailureSafetyTier({ name: 'Overhead Press', equipment: 'dumbbell' })).toBe('push_cautiously');
+      expect(getFailureSafetyTier({ name: 'Bench Press', equipmentClass: 'dumbbell' })).toBe('push_cautiously');
+      expect(getFailureSafetyTier({ name: 'Front Squat', equipment: 'kettlebell' })).toBe('push_cautiously');
+    });
+  });
+
+  // Regression: "Dual Axis Overhead Press" is a machine (equipment: machine)
+  // but its NAME matches the 'overhead press' protect pattern and carries no
+  // machine word, so name-only classification badged it "Protect" with the
+  // heavy-barbell warning. The exercise's recorded equipment must win.
+  describe('equipment-aware classification', () => {
+    const dualAxis = { name: 'Dual Axis Overhead Press', equipment: 'machine' };
+
+    it('classifies a machine whose name matches a protect pattern as push_freely', () => {
+      expect(getFailureSafetyTier(dualAxis)).toBe('push_freely');
+      expect(getRIRFloor(dualAxis)).toBe(0);
+      expect(getProtectWarning(dualAxis, 0)).toBeNull();
+      expect(isAMRAPEligible(dualAxis)).toBe(true);
+    });
+
+    it.each(['machine', 'cable', 'smith', 'Machine'])(
+      'treats equipment "%s" as safe to fail regardless of name',
+      (equipment) => {
+        expect(getFailureSafetyTier({ name: 'Bench Press', equipment })).toBe('push_freely');
+      }
+    );
+
+    it.each(['machine_plate_loaded', 'machine_pin_loaded', 'cable', 'smith'])(
+      'treats equipmentClass "%s" as safe to fail regardless of name',
+      (equipmentClass) => {
+        expect(getFailureSafetyTier({ name: 'Overhead Press', equipmentClass })).toBe('push_freely');
+        expect(getFailureSafetyTier({ name: 'Overhead Press', equipment_class: equipmentClass })).toBe('push_freely');
+      }
+    );
+
+    it('still protects a barbell lift when equipment is barbell or unknown', () => {
+      expect(getFailureSafetyTier({ name: 'Overhead Press', equipment: 'barbell' })).toBe('protect');
+      expect(getFailureSafetyTier({ name: 'Overhead Press', equipment: null })).toBe('protect');
+      expect(getFailureSafetyTier({ name: 'Overhead Press' })).toBe('protect');
+      expect(getFailureSafetyTier('Dual Axis Overhead Press')).toBe('protect');
+    });
+
+    it('filterByTier uses equipment when present', () => {
+      const list = [dualAxis, { name: 'Overhead Press', equipment: 'barbell' }];
+      expect(filterByTier(list, 'protect').map((e) => e.name)).toEqual(['Overhead Press']);
+    });
+  });
+
   describe('protect tier (heavy barbell compounds)', () => {
     it.each([
       'Barbell Bench Press',
@@ -101,14 +183,21 @@ describe('getFailureSafetyTier', () => {
       expect(getFailureSafetyTier(exerciseName)).toBe('push_cautiously');
     });
 
-    // These contain protect patterns ("bench press", "deadlift") so they're classified as protect
+    // Regression: these contain a protect substring ("bench press",
+    // "deadlift") and used to be badged Protect, contradicting the cautious
+    // list that names them. Dumbbells can be dropped; RDL / stiff-leg /
+    // single-leg hinges are submaximal-load variants, not max-effort pulls.
     it.each([
-      'Dumbbell Bench Press', // Contains "bench press"
-      'Romanian Deadlift', // Contains "deadlift"
-      'Stiff Leg Deadlift', // Contains "deadlift"
-      'Single-Leg Deadlift', // Contains "deadlift"
-    ])('classifies "%s" as protect due to matching protect patterns', (exerciseName) => {
-      expect(getFailureSafetyTier(exerciseName)).toBe('protect');
+      'Dumbbell Bench Press',
+      'DB Bench Press',
+      'Incline Dumbbell Bench Press',
+      'Dumbbell Bent Over Row',
+      'Romanian Deadlift',
+      'Stiff Leg Deadlift',
+      'Single-Leg Deadlift',
+      'Kettlebell Deadlift',
+    ])('classifies "%s" as push_cautiously, not protect', (exerciseName) => {
+      expect(getFailureSafetyTier(exerciseName)).toBe('push_cautiously');
     });
 
     // Single Leg Press contains "leg press" which is a safe pattern

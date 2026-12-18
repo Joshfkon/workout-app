@@ -20,6 +20,28 @@
 export type FailureSafetyTier = 'push_freely' | 'push_cautiously' | 'protect';
 
 /**
+ * What the tier functions classify: a bare exercise name (legacy callers) or
+ * the exercise itself. Pass the exercise wherever you have it — the name alone
+ * cannot tell a "Dual Axis Overhead Press" machine from a barbell press.
+ *
+ * Only exercise properties belong here, never the user profile (see the
+ * Enhanced Athlete Mode invariant below).
+ */
+export type ExerciseSafetyInput =
+  | string
+  | {
+      name: string;
+      /** exercises.equipment — the single implement the exercise is recorded on. */
+      equipment?: string | null;
+      /** exercises.equipment_class (normalized; see services/equipmentClass.ts). */
+      equipmentClass?: string | null;
+      /** snake_case alias so raw DB rows pass straight in. */
+      equipment_class?: string | null;
+      /** exercises.mechanic — decides dumbbell isolation vs compound. */
+      mechanic?: string | null;
+    };
+
+/**
  * Display information for a safety tier
  */
 export interface TierDisplayInfo {
@@ -45,6 +67,29 @@ const PROTECT_PATTERNS = [
   'good morning', // Loaded spinal flexion
 ];
 
+/**
+ * Hinge / unilateral variants that carry a protect word ("deadlift") but are
+ * trained at submaximal loads. Checked BEFORE the protect list so
+ * "Romanian Deadlift" is cautious, not a max-effort pull.
+ */
+const CAUTIOUS_VARIANT_PATTERNS = [
+  'romanian', 'rdl', 'stiff leg', 'stiff-leg',
+  'single leg', 'single-leg',
+];
+
+/** Free weights that can be dropped — never "no escape" protect lifts. */
+const DROPPABLE_PATTERNS = ['dumbbell', 'db ', 'kettlebell', 'kb '];
+
+/**
+ * Isolation words. A droppable-implement isolation lift ("Dumbbell Curl")
+ * is safe to fail, like "Hammer Curl" already was. Only consulted when the
+ * exercise does not carry a mechanic of its own.
+ */
+const ISOLATION_PATTERNS = [
+  'curl', 'fly', 'flye', 'kickback', 'raise', 'shrug', 'side bend',
+  'tricep extension', 'triceps extension', 'wrist',
+];
+
 /** Exercises with moderate risk - free weights that can be dropped or controlled */
 const CAUTIOUS_PATTERNS = [
   'dumbbell', 'db ',
@@ -68,6 +113,41 @@ const SAFE_PATTERNS = [
   'assisted', // Assisted pull-ups, dips, etc.
 ];
 
+/**
+ * Recorded equipment values where the machine (or rack) takes the load at
+ * failure. Matches both exercises.equipment and exercises.equipment_class.
+ */
+const SAFE_EQUIPMENT = new Set([
+  'machine', 'cable', 'smith',
+  'machine_plate_loaded', 'machine_pin_loaded',
+]);
+
+function exerciseNameOf(input: ExerciseSafetyInput): string {
+  return typeof input === 'string' ? input : input.name;
+}
+
+const DROPPABLE_EQUIPMENT = new Set(['dumbbell', 'kettlebell']);
+
+function recordedEquipment(input: ExerciseSafetyInput): string[] {
+  if (typeof input === 'string') return [];
+  return [input.equipment, input.equipmentClass, input.equipment_class]
+    .filter((v): v is string => typeof v === 'string')
+    .map((v) => v.trim().toLowerCase());
+}
+
+/** True when the exercise's recorded equipment says a machine/cable/Smith. */
+function hasSafeEquipment(input: ExerciseSafetyInput): boolean {
+  return recordedEquipment(input).some((v) => SAFE_EQUIPMENT.has(v));
+}
+
+/** Isolation by the exercise's own mechanic, else by name. */
+function isIsolation(input: ExerciseSafetyInput, lowerName: string): boolean {
+  const mechanic = typeof input === 'string' ? null : input.mechanic?.toLowerCase();
+  if (mechanic === 'isolation') return true;
+  if (mechanic === 'compound') return false;
+  return ISOLATION_PATTERNS.some((p) => lowerName.includes(p));
+}
+
 // ============================================
 // CORE FUNCTIONS
 // ============================================
@@ -87,12 +167,33 @@ const SAFE_PATTERNS = [
  * Determine the failure safety tier for an exercise
  * Used to decide RIR floors and AMRAP eligibility
  */
-export function getFailureSafetyTier(exerciseName: string): FailureSafetyTier {
-  const lowerName = exerciseName.toLowerCase();
+export function getFailureSafetyTier(exercise: ExerciseSafetyInput): FailureSafetyTier {
+  // Recorded equipment beats the name: a machine whose name reads like a
+  // barbell lift ("Dual Axis Overhead Press") is still a machine.
+  if (hasSafeEquipment(exercise)) {
+    return 'push_freely';
+  }
+
+  const lowerName = exerciseNameOf(exercise).toLowerCase();
 
   // Check safe patterns first (machine overrides other patterns)
   if (SAFE_PATTERNS.some(p => lowerName.includes(p))) {
     return 'push_freely';
+  }
+
+  // Droppable implements (dumbbell / kettlebell, by recorded equipment or
+  // name) are never "no escape" lifts: isolation is safe to fail, compounds
+  // are cautious — even when the name also reads "bench press".
+  const droppable =
+    recordedEquipment(exercise).some((v) => DROPPABLE_EQUIPMENT.has(v)) ||
+    DROPPABLE_PATTERNS.some(p => lowerName.includes(p));
+  if (droppable) {
+    return isIsolation(exercise, lowerName) ? 'push_freely' : 'push_cautiously';
+  }
+
+  // Submaximal hinge / unilateral variants before the protect list.
+  if (CAUTIOUS_VARIANT_PATTERNS.some(p => lowerName.includes(p))) {
+    return 'push_cautiously';
   }
 
   // Check protect patterns (dangerous barbell compounds)
@@ -113,8 +214,8 @@ export function getFailureSafetyTier(exerciseName: string): FailureSafetyTier {
  * Get the minimum RIR (Reps In Reserve) floor for an exercise
  * This is the lowest RIR that should be prescribed for safety
  */
-export function getRIRFloor(exerciseName: string): number {
-  const tier = getFailureSafetyTier(exerciseName);
+export function getRIRFloor(exercise: ExerciseSafetyInput): number {
+  const tier = getFailureSafetyTier(exercise);
   switch (tier) {
     case 'protect':
       return 2; // Never go below RIR 2 on heavy barbell compounds
@@ -162,14 +263,14 @@ export function getTierDisplayInfo(tier: FailureSafetyTier): TierDisplayInfo {
  * Protected exercises should never be AMRAP unless at mesocycle end
  */
 export function isAMRAPEligible(
-  exerciseName: string,
+  exercise: ExerciseSafetyInput,
   context: {
     isMesocycleEnd?: boolean;
     isReturnFromDeload?: boolean;
     hasRecentAMRAP?: boolean;
   } = {}
 ): boolean {
-  const tier = getFailureSafetyTier(exerciseName);
+  const tier = getFailureSafetyTier(exercise);
   const { isMesocycleEnd = false, isReturnFromDeload = false, hasRecentAMRAP = false } = context;
 
   switch (tier) {
@@ -189,10 +290,11 @@ export function isAMRAPEligible(
  * Get a warning message if the user is pushing too hard on a protected exercise
  */
 export function getProtectWarning(
-  exerciseName: string,
+  exercise: ExerciseSafetyInput,
   reportedRIR: number
 ): string | null {
-  const tier = getFailureSafetyTier(exerciseName);
+  const tier = getFailureSafetyTier(exercise);
+  const exerciseName = exerciseNameOf(exercise);
 
   if (tier !== 'protect') return null;
 
@@ -246,9 +348,9 @@ export function matchesAnyPattern(
 /**
  * Get all exercises in a tier from a list
  */
-export function filterByTier(
-  exercises: Array<{ name: string }>,
+export function filterByTier<T extends Exclude<ExerciseSafetyInput, string>>(
+  exercises: T[],
   tier: FailureSafetyTier
-): Array<{ name: string }> {
-  return exercises.filter(e => getFailureSafetyTier(e.name) === tier);
+): T[] {
+  return exercises.filter(e => getFailureSafetyTier(e) === tier);
 }
