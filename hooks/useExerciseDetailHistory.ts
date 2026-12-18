@@ -20,6 +20,7 @@ import {
   type ExerciseDetailSessionInput,
 } from '@/services/exerciseDetailAnalytics';
 import { resolveEffectiveLocation } from '@/services/progressionScope';
+import { bodyweightBreakdown } from '@/services/setJson';
 
 export const exerciseDetailHistoryKey = (exerciseId: string) =>
   ['history', 'exerciseDetail', exerciseId] as const;
@@ -145,14 +146,7 @@ export function groupExerciseHistory(blocks: RawBlockRow[]): ExerciseDetailSessi
         setType: s.set_type ?? 'normal',
         // "BW+25" display breakdown; migration-backfilled rows flagged
         // _needsReview keep the effective-load display.
-        bw:
-          s.bodyweight_data && !s.bodyweight_data._needsReview && s.bodyweight_data.modification
-            ? {
-                modification: s.bodyweight_data.modification,
-                addedWeightKg: s.bodyweight_data.addedWeightKg,
-                assistanceWeightKg: s.bodyweight_data.assistanceWeightKg,
-              }
-            : undefined,
+        bw: bodyweightBreakdown(s.bodyweight_data),
       });
     }
   }

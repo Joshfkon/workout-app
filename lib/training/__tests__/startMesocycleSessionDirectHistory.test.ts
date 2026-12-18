@@ -220,13 +220,13 @@ type BenchHistoryRow =
 
 function makeResponder(benchRow: BenchHistoryRow): Responder {
   return (query) => {
-    if (query.table === 'user_profiles') return { data: { goal: 'bulk', experience: 'intermediate' } };
+    if (query.table === 'dexa_scans') return { data: [{ body_fat_percent: 20 }] };
     if (query.table === 'users') {
       return {
         data: {
           height_cm: 175,
           weight_kg: 80,
-          body_fat_percent: 20,
+          goal: 'bulk',
           experience: 'intermediate',
           volume_landmarks: null,
           enhanced_athlete_mode: false,

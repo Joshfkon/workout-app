@@ -18,6 +18,7 @@
 import { rollingWindowStart, startOfLocalDay, localDay } from '@/lib/date/localDay';
 import { now as clockNow } from '@/lib/clock';
 import { rpeToRir } from '@/types/schema';
+import { parseSetJson } from '@/services/setJson';
 
 /** Length of one adaptive-volume window, in local calendar days. */
 export const ADAPTIVE_VOLUME_WINDOW_DAYS = 7;
@@ -87,10 +88,11 @@ export function adaptiveVolumeWindowIndex(
  * chip (stored RPE 7.5) as 2.5.
  */
 export function setRirOrFallback(
-  set: { rpe?: number | null; feedback?: { repsInTank?: number | null } | null },
+  set: { rpe?: number | null; feedback?: unknown },
   fallback: number
 ): number {
-  const logged = set.feedback?.repsInTank;
+  // DB rows carry feedback as JSON text; in-memory sets as an object.
+  const logged = parseSetJson<{ repsInTank?: number | null }>(set.feedback)?.repsInTank;
   if (logged != null) return logged;
   if (set.rpe) return rpeToRir(set.rpe);
   return fallback;

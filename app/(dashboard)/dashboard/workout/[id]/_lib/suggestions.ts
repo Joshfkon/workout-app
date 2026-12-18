@@ -48,6 +48,7 @@ import type {
 } from './types';
 import { now as clockNow } from '@/lib/clock';
 import { PR_COMPARABLE_LOAD_FRACTION } from '@/services/livePrDetector';
+import { bodyweightBreakdown } from '@/services/setJson';
 
 /**
  * THE anchor-pool eligibility predicate — single source of truth, shared by
@@ -343,14 +344,7 @@ function computeHistoryFromBlocks(
         // Bodyweight composition for display ("BW+25 × 14" instead of the
         // blended effective load). Migration-backfilled rows flagged
         // _needsReview keep the effective-load display.
-        bw:
-          s.bodyweight_data && !s.bodyweight_data._needsReview && s.bodyweight_data.modification
-            ? {
-                modification: s.bodyweight_data.modification,
-                addedWeightKg: s.bodyweight_data.addedWeightKg,
-                assistanceWeightKg: s.bodyweight_data.assistanceWeightKg,
-              }
-            : undefined,
+        bw: bodyweightBreakdown(s.bodyweight_data),
       }));
 
   // Get last workout data. "Last workout" = the most recent block that

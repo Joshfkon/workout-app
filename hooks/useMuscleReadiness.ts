@@ -49,6 +49,7 @@ import {
 } from '@/app/(dashboard)/dashboard/workout/[id]/_lib/readiness';
 import { useKnownMuscles } from '@/hooks/useKnownMuscles';
 import { buildFutureReadinessRows } from '@/app/(dashboard)/dashboard/workout/[id]/_lib/readinessPreview';
+import { parseSetJson } from '@/services/setJson';
 
 /**
  * useMuscleReadiness — data hook for the in-workout Muscle Readiness sheet.
@@ -105,13 +106,14 @@ interface RawBlockRow {
   } | null;
   workout_sessions: { id: string; completed_at: string | null } | null;
   set_logs:
-    | { id: string; is_warmup: boolean | null; rpe: number | null; feedback?: { repsInTank?: number | null } | null }[]
+    | { id: string; is_warmup: boolean | null; rpe: number | null; feedback?: unknown }[]
     | null;
 }
 
 /** RIR for a raw DB set row: prefer the logged feedback, else derive from RPE. */
-function rirFromRow(set: { rpe: number | null; feedback?: { repsInTank?: number | null } | null }): number | null {
-  const rir = set.feedback?.repsInTank;
+function rirFromRow(set: { rpe: number | null; feedback?: unknown }): number | null {
+  // feedback is stored as JSON text; parse before reading the logged RIR.
+  const rir = parseSetJson<{ repsInTank?: number | null }>(set.feedback)?.repsInTank;
   if (typeof rir === 'number') return rir;
   return typeof set.rpe === 'number' ? rpeToRir(set.rpe) : null;
 }

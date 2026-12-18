@@ -30,6 +30,7 @@ import { resolvePrimaryMuscleCredits, perSetGroupCredits } from '@/services/shar
 import { recordEffort, type EffortSamples } from '@/src/lib/training/weeklyEffort';
 import { rirFromFeedback, sumEffectiveVolume } from '@/services/effectiveVolume';
 import { STANDARD_TO_COARSE } from '@/app/(dashboard)/dashboard/_lib/weeklyVolume';
+import { parseSetJson } from '@/services/setJson';
 import type {
   ExerciseBlockFull,
   SetLogRow,
@@ -125,7 +126,8 @@ export function useAdaptiveVolume(): UseAdaptiveVolumeResult {
           if (workingSets.length === 0) return;
 
           const effective = workingSets.filter((s: SetLogRow) => {
-            const feedback = s.feedback as { repsInTank?: number; form?: string } | undefined;
+            // feedback is stored as JSON text; parse it before reading the form flag.
+            const feedback = parseSetJson<{ form?: string }>(s.feedback);
             const rir = setRirOrFallback(s, 3);
             const form = feedback?.form ?? 'clean';
             return rir <= 3 && (form === 'clean' || form === 'some_breakdown');

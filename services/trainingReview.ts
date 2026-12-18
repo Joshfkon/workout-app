@@ -4,6 +4,7 @@ import { perSetGroupCredits } from './shared/volumeCredit';
 import { getSetReps } from './shared/setModality';
 import { rirFromFeedback } from './effectiveVolume';
 import type { ExerciseType, SetFeedback } from '@/types/schema';
+import { parseSetJson } from '@/services/setJson';
 
 /**
  * Set feedback as an object. The logger stores it with JSON.stringify into a
@@ -11,15 +12,7 @@ import type { ExerciseType, SetFeedback } from '@/types/schema';
  * objects. Reading only objects made every logged set look unrated here.
  */
 function feedbackOf(raw: unknown): SetFeedback | null {
-  let v = raw;
-  if (typeof v === 'string') {
-    try {
-      v = JSON.parse(v);
-    } catch {
-      return null;
-    }
-  }
-  return v && typeof v === 'object' ? (v as SetFeedback) : null;
+  return parseSetJson<SetFeedback>(raw);
 }
 
 export interface ReviewSession {

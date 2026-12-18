@@ -104,8 +104,8 @@ function makeResponder(overrides: {
   claimedRows?: Array<{ id: string }>;
 }): Responder {
   return (query) => {
-    if (query.table === 'user_profiles') return { data: { goal: 'bulk', experience: 'intermediate' } };
-    if (query.table === 'users') return { data: null };
+    if (query.table === 'users') return { data: { goal: 'bulk', experience: 'intermediate' } };
+    if (query.table === 'dexa_scans') return { data: [] };
     if (query.table === 'exercise_blocks') return { count: overrides.blockCount ?? 0 };
     if (query.table === 'workout_sessions') {
       // The origin-aware insert path inserts an array and selects without
@@ -241,12 +241,12 @@ describe('startMesocycleWorkoutSession — today\'s existing session handling', 
 
     // A caller that knows the user skips the auth round trip.
     expect(getUser).not.toHaveBeenCalled();
-    // Only the first parallel batch (profile, user, today's session, default
+    // Only the first parallel batch (user, body fat, today's session, default
     // gym) and the session insert precede the id: the completed count and
     // the build's reads come after it.
     const before = queries.slice(0, queriesWhenReady);
     expect(before.map((q) => `${q.table}:${q.method}`)).toEqual(
-      expect.arrayContaining(['user_profiles:select', 'users:select', 'workout_sessions:select', 'workout_sessions:insert'])
+      expect.arrayContaining(['users:select', 'dexa_scans:select', 'workout_sessions:select', 'workout_sessions:insert'])
     );
     expect(before.some((q) => q.filters['state'] === 'completed')).toBe(false);
     expect(queries.slice(queriesWhenReady).some((q) => q.filters['state'] === 'completed')).toBe(true);
