@@ -257,6 +257,7 @@ describe('Home tile and Log grid pacing consistency', () => {
 
     render(
       <MetricTileGrid
+        now={new Date()}
         nutritionTotals={{ calories: 800, protein: 75, carbs: 125, fat: 33 }}
         nutritionTargets={{ calories: 2000, protein: 150 }}
         liftTrends={null}

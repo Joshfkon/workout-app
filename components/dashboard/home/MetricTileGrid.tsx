@@ -62,6 +62,12 @@ interface MetricTileGridProps {
   phase?: PacingPhase;
   /** User's eating window; defaults to 07:00–21:00 inside the engine. */
   eatingWindow?: EatingWindow;
+  /**
+   * The viewer's local "now", set only after mount. Pace depends on the time
+   * of day, and the server renders in UTC, so the pace word stays hidden until
+   * the client clock is known (otherwise hydration fails on the text).
+   */
+  now?: Date | null;
   /** False hides the FFMI line on the Body comp tile (food-only users). */
   showFfmi?: boolean;
 }
@@ -128,6 +134,7 @@ export function MetricTileGrid({
   phase = 'maintenance',
   eatingWindow,
   showFfmi = true,
+  now = null,
 }: MetricTileGridProps) {
   // Show the tile when anything was classified OR lifts are accruing history
   // (a brand-new program should read "rebuilding", not vanish).
@@ -147,17 +154,13 @@ export function MetricTileGrid({
   const kcalLeft = nutritionTargets ? Math.round(nutritionTargets.calories - nutritionTotals.calories) : 0;
   const proteinLeft = nutritionTargets ? Math.round(nutritionTargets.protein - nutritionTotals.protein) : 0;
   // Same engine as the Log page's macro grid, so both surfaces agree.
-  const kcalVerdict = intakePaceVerdict(
-    nutritionTotals.calories,
-    nutritionTargets?.calories ?? null,
-    undefined,
-    phase,
-    eatingWindow
-  );
+  const kcalVerdict = now
+    ? intakePaceVerdict(nutritionTotals.calories, nutritionTargets?.calories ?? null, now, phase, eatingWindow)
+    : null;
   const kcalPaceColor =
-    kcalVerdict.tone === 'yellow'
+    kcalVerdict?.tone === 'yellow'
       ? 'text-status-warn'
-      : kcalVerdict.tone === 'orange'
+      : kcalVerdict?.tone === 'orange'
         ? 'text-orange-400'
         : 'text-ink-2';
 
@@ -216,7 +219,7 @@ export function MetricTileGrid({
           <div className={`text-caption mt-1.5 ${kcalPaceColor}`}>
             {proteinLeft > 0 ? `${proteinLeft}g protein to go` : 'protein target hit'}
             {/* No pace judgment before/at the start of the eating window */}
-            {!kcalVerdict.suppressed && <> · {kcalVerdict.status}</>}
+            {kcalVerdict && !kcalVerdict.suppressed && <> · {kcalVerdict.status}</>}
           </div>
         </MetricTile>
       )}

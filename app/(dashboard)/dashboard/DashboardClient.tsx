@@ -1690,8 +1690,10 @@ export function DashboardClient({ initialData }: DashboardClientProps) {
       />
     ) : null;
 
-  const kcalVerdict = effectiveTargets
-    ? intakePaceVerdict(nutritionTotals.calories, effectiveTargets.calories, undefined, normalizedGoal, eatingWindow)
+  // Pace depends on the local time of day: client-only (clientNow), like the
+  // greeting, so the UTC server render and the phone's first render agree.
+  const kcalVerdict = effectiveTargets && clientNow
+    ? intakePaceVerdict(nutritionTotals.calories, effectiveTargets.calories, clientNow, normalizedGoal, eatingWindow)
     : null;
 
   return (
@@ -1834,6 +1836,7 @@ export function DashboardClient({ initialData }: DashboardClientProps) {
         week={
           <>
             <MetricTileGrid
+              now={clientNow}
               nutritionTotals={nutritionTotals}
               nutritionTargets={effectiveTargets}
               liftTrends={foodOnly ? null : liftTrends}
