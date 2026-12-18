@@ -13,6 +13,7 @@ import { estimateE1RM, getLocalDateString } from '@/lib/utils';
 import { quickWeightEstimate } from '@/services/weightEstimationEngine';
 import { insertWorkoutSessions } from '@/lib/training/sessionOrigin';
 import { toLegacyMuscleGroup, type Experience } from '@/types/schema';
+import { fetchLatestBodyFatPercent } from '@/lib/body/latestBodyFat';
 
 export interface RepeatableSet {
   weight_kg: number;
@@ -38,15 +39,18 @@ export async function createRepeatSession(
   if (exercises.length === 0) throw new Error('No exercises to repeat');
 
   // Fetch user profile for weight estimation
-  const { data: userData } = await supabase
-    .from('users')
-    .select('height_cm, weight_kg, body_fat_percent, experience')
-    .eq('id', userId)
-    .single();
+  const [{ data: userData }, latestBodyFat] = await Promise.all([
+    supabase
+      .from('users')
+      .select('height_cm, weight_kg, experience')
+      .eq('id', userId)
+      .single(),
+    fetchLatestBodyFatPercent(supabase, userId),
+  ]);
 
   const userWeightKg = userData?.weight_kg || 70;
   const heightCm = userData?.height_cm || 170;
-  const bodyFatPercent = userData?.body_fat_percent || 20;
+  const bodyFatPercent = latestBodyFat ?? 20;
   const experience = (userData?.experience as Experience) || 'intermediate';
 
   const { data: sessions, error: sessionError } = await insertWorkoutSessions(supabase, [

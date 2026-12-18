@@ -6,12 +6,14 @@
  */
 
 import { effectiveTrainingAge } from '@/services/mesocycleBuilder';
+import { activePhase } from '@/services/phasePlanning';
+import { fetchTrainingPhases } from '@/lib/body/trainingPhases';
 import { createClient } from '@/lib/supabase/server';
+import type { SupabaseClient } from '@supabase/supabase-js';
 import { estimateE1RM, getLocalDateString } from '@/lib/utils';
 import type { CoachingContext, RecentLift, PhaseType } from '@/types/coaching';
 import type {
   UserRow,
-  TrainingPhaseRow,
   BodyweightEntryRow,
   DexaScanRow,
   MesocycleRow,
@@ -26,10 +28,18 @@ interface UserPreferencesRow {
   };
 }
 
-/** Convert database phase type to PhaseType (maintenance -> maintain) */
-function toPhaseType(dbPhaseType: string): PhaseType {
-  if (dbPhaseType === 'maintenance') return 'maintain';
-  return dbPhaseType as PhaseType;
+/** Convert a training phase type to the coach's PhaseType. Recomp is held
+ * at maintenance calories, so the coach treats it as maintain. */
+export function toPhaseType(dbPhaseType: string): PhaseType {
+  if (dbPhaseType === 'cut' || dbPhaseType === 'bulk') return dbPhaseType;
+  return 'maintain';
+}
+
+/** 1-based week of a phase that started on `startDay` (YYYY-MM-DD). */
+export function phaseWeekNumber(startDay: string, today: string): number {
+  const ms = Date.parse(`${today}T00:00:00Z`) - Date.parse(`${startDay}T00:00:00Z`);
+  if (!Number.isFinite(ms) || ms < 0) return 1;
+  return Math.floor(ms / (7 * 86_400_000)) + 1;
 }
 
 /** Workout session with exercise blocks for coaching context */
@@ -89,15 +99,27 @@ export async function buildCoachingContext(): Promise<CoachingContext | null> {
     ? new Date().getFullYear() - new Date(user.birth_date).getFullYear()
     : 30; // Default if not set
 
-  // Get active training phase
-  const { data: phaseData } = await supabase
-    .from('training_phases')
-    .select('*')
-    .eq('user_id', authUser.id)
-    .eq('is_active', true)
-    .single();
-
-  const phase = phaseData as TrainingPhaseRow | null;
+  // Active training phase. training_phases is date-spanned (start_day /
+  // end_day); it has no is_active / current_week / start_weight_kg columns, so
+  // the old query always failed and the coach never saw a cut or bulk.
+  const todayLocal = getLocalDateString();
+  const phase = activePhase(
+    await fetchTrainingPhases(supabase as unknown as SupabaseClient, authUser.id).catch(() => []),
+    todayLocal
+  );
+  let phaseStartWeight: number | null = null;
+  if (phase) {
+    const { data: startEntry } = await supabase
+      .from('bodyweight_entries')
+      .select('weight_kg')
+      .eq('user_id', authUser.id)
+      .gte('date', phase.startDay)
+      .order('date', { ascending: true })
+      .limit(1)
+      .maybeSingle();
+    const startKg = (startEntry as { weight_kg?: number | string | null } | null)?.weight_kg;
+    phaseStartWeight = startKg != null ? Number(startKg) : null;
+  }
 
   // Get most recent bodyweight
   const { data: recentWeight } = await supabase
@@ -298,10 +320,9 @@ export async function buildCoachingContext(): Promise<CoachingContext | null> {
     },
     phase: phase
       ? {
-          type: toPhaseType(phase.phase_type),
-          weekNumber: phase.current_week,
-          startWeight: phase.start_weight_kg,
-          targetWeight: phase.target_weight_kg ?? undefined,
+          type: toPhaseType(phase.phaseType),
+          weekNumber: phaseWeekNumber(phase.startDay, todayLocal),
+          startWeight: phaseStartWeight ?? latestWeight?.weight_kg ?? user.weight_kg ?? 75,
         }
       : undefined,
     currentStats: {

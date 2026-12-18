@@ -144,8 +144,8 @@ export async function regenerateRemainingWeeksForEnhancedMode(
   enhancedAthleteMode: boolean
 ): Promise<void> {
   // Live profile inputs (same sources as mesocycle creation/regeneration).
-  const [{ data: userProfile }, { data: userData }, { data: dexaScans }] = await Promise.all([
-    supabase.from('user_profiles').select('goal, experience').eq('user_id', userId).single(),
+  // goal and experience live on users (user_profiles has neither column).
+  const [{ data: userData }, { data: dexaScans }] = await Promise.all([
     supabase.from('users').select('*').eq('id', userId).single(),
     supabase
       .from('dexa_scans')
@@ -173,11 +173,11 @@ export async function regenerateRemainingWeeksForEnhancedMode(
 
   const extendedProfile: ExtendedUserProfile = {
     age: userData?.age || 30,
-    experience: ((userData?.experience || userProfile?.experience) as Experience) || 'intermediate',
-    goal: ((userProfile?.goal || userData?.goal) as Goal) || 'maintenance',
+    experience: (userData?.experience as Experience) || 'intermediate',
+    goal: (userData?.goal as Goal) || 'maintenance',
     sleepQuality: (userData?.sleep_quality as Rating) || 3,
     stressLevel: (userData?.stress_level as Rating) || 3,
-    trainingAge: effectiveTrainingAge(userData?.training_age_years ?? null, ((userData?.experience || userProfile?.experience) as Experience) || 'intermediate'),
+    trainingAge: effectiveTrainingAge(userData?.training_age_years ?? null, (userData?.experience as Experience) || 'intermediate'),
     availableEquipment:
       (userData?.available_equipment as Equipment[]) ||
       ['barbell', 'dumbbell', 'cable', 'machine', 'bodyweight'],

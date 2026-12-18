@@ -13,6 +13,7 @@
  */
 
 import type { RepsInTank, SetFeedback } from '@/types/schema';
+import { parseSetJson } from '@/services/setJson';
 
 /**
  * Stimulus-effectiveness weight per reported RIR.
@@ -69,20 +70,12 @@ export function rirFromFeedback(
     untouchedPreset?: 'rated' | 'unrated';
   } = {}
 ): number | null {
-  if (feedback == null) return null;
-  let parsed: unknown = feedback;
-  if (typeof feedback === 'string') {
-    try {
-      parsed = JSON.parse(feedback);
-    } catch {
-      return null;
-    }
-  }
-  if (typeof parsed !== 'object' || parsed === null) return null;
-  if (opts.untouchedPreset === 'unrated' && (parsed as Partial<SetFeedback>).rirSource === 'target') {
+  const parsed = parseSetJson<Partial<SetFeedback>>(feedback);
+  if (!parsed) return null;
+  if (opts.untouchedPreset === 'unrated' && parsed.rirSource === 'target') {
     return null;
   }
-  const rir = (parsed as Partial<SetFeedback>).repsInTank;
+  const rir = parsed.repsInTank;
   return typeof rir === 'number' && Number.isFinite(rir) ? rir : null;
 }
 

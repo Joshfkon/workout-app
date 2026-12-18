@@ -379,17 +379,18 @@ function NewWorkoutContent() {
       // Get user's goal and equipment
       let userGoal: Goal = 'maintain';
       try {
+        // goal lives on users; user_profiles has no goal column.
         const { data: userProfile, error: profileError } = await supabase
-        .from('user_profiles')
+        .from('users')
         .select('goal')
-        .eq('user_id', user.id)
+        .eq('id', user.id)
         .single();
       
         if (!profileError && userProfile?.goal) {
           userGoal = userProfile.goal as Goal;
         }
       } catch (err) {
-        console.warn('user_profiles table not found or error:', err);
+        console.warn('Could not read goal:', err);
         // Continue with default goal
       }
       
@@ -1316,10 +1317,11 @@ function NewWorkoutContent() {
       if (!user) throw new Error('You must be logged in');
 
       // Fetch user's goal from profile
+      // goal lives on users; user_profiles has no goal column.
       const { data: userProfile } = await supabase
-        .from('user_profiles')
+        .from('users')
         .select('goal')
-        .eq('user_id', user.id)
+        .eq('id', user.id)
         .single();
       
       const userGoal: Goal = (userProfile?.goal as Goal) || 'maintain';

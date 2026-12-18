@@ -97,6 +97,7 @@ import { localDaysBetween } from '@/lib/date/localDay';
 import type { Experience, ExerciseType, MuscleGroup, WarmupSet } from '@/types/schema';
 import { formatTargetRange, getSetReps, type ModalitySource } from '@/services/shared/setModality';
 import { WorkoutStartProgress, workoutStartLabel, type WorkoutStartStage } from '@/components/workout/WorkoutStartProgress';
+import { fetchLatestBodyFatPercent } from '@/lib/body/latestBodyFat';
 
 interface SheetExercise {
   id: string;
@@ -159,6 +160,7 @@ function toLocationSummary(row: TrainingLocationRow) {
 interface SheetProfile {
   weight_kg: number | null;
   height_cm: number | null;
+  /** Latest DEXA body fat (dexa_scans), not a users column. */
   body_fat_percent: number | null;
   experience: string | null;
   injury_history: string[] | null;
@@ -471,7 +473,7 @@ export function SuggestedWorkoutSheet({ isOpen, onClose, autoStart = false }: Su
         const ninetyDaysAgo = new Date();
         ninetyDaysAgo.setDate(ninetyDaysAgo.getDate() - 90);
 
-        const [exercisesRes, usageRes, profileRes, unavailable, locationRows, transfers, adhocToday] = await Promise.all([
+        const [exercisesRes, usageRes, profileRes, unavailable, locationRows, transfers, adhocToday, latestBodyFat] = await Promise.all([
           supabase
             .from('exercises')
             .select(
@@ -486,19 +488,25 @@ export function SuggestedWorkoutSheet({ isOpen, onClose, autoStart = false }: Su
             .gte('workout_sessions.started_at', ninetyDaysAgo.toISOString()),
           supabase
             .from('users')
-            .select('weight_kg, height_cm, body_fat_percent, experience, injury_history, preferences')
+            .select('weight_kg, height_cm, experience, injury_history, preferences')
             .eq('id', userId)
             .single(),
           fetchUnavailableEquipment(userId).catch(() => [] as string[]),
           fetchTrainingLocations(userId).catch(() => [] as TrainingLocationRow[]),
           fetchTransferCandidates(userId, supabase).catch(() => [] as TransferCandidate[]),
           hasTodayAdhocSession(supabase, userId).catch(() => null),
+          // users has no body_fat_percent: it lives on dexa_scans.
+          fetchLatestBodyFatPercent(supabase, userId).catch(() => null),
         ]);
         setTransferCandidates(transfers);
         setTodayAdhocExists(adhocToday);
 
         setExercises((exercisesRes.data ?? []) as SheetExercise[]);
-        setProfile((profileRes.data as SheetProfile | null) ?? null);
+        setProfile(
+          profileRes.data
+            ? ({ ...(profileRes.data as Omit<SheetProfile, 'body_fat_percent'>), body_fat_percent: latestBodyFat } as SheetProfile)
+            : null
+        );
         setUnavailableEquipmentIds(unavailable);
 
         setLocations(locationRows);
