@@ -5,6 +5,23 @@ import { getSetReps } from './shared/setModality';
 import { rirFromFeedback } from './effectiveVolume';
 import type { ExerciseType, SetFeedback } from '@/types/schema';
 
+/**
+ * Set feedback as an object. The logger stores it with JSON.stringify into a
+ * jsonb column, so live sets arrive as a JSON STRING; imports arrive as
+ * objects. Reading only objects made every logged set look unrated here.
+ */
+function feedbackOf(raw: unknown): SetFeedback | null {
+  let v = raw;
+  if (typeof v === 'string') {
+    try {
+      v = JSON.parse(v);
+    } catch {
+      return null;
+    }
+  }
+  return v && typeof v === 'object' ? (v as SetFeedback) : null;
+}
+
 export interface ReviewSession {
   id: string;
   day: string;
@@ -121,22 +138,23 @@ export function collect(data: ReviewData, from: string, to: string) {
             (set.location_id ? 'Other gym' : 'Unspecified gym'),
           samples: [],
         };
-        const imported = readImportedEffort(set.feedback);
+        const fb = feedbackOf(set.feedback);
+        const imported = readImportedEffort(fb);
         // A set logged with the effort chip left on its preset is the
         // lifter's rating ("tap another if the set felt different"); only an
         // untouched motion-sensor estimate is the device's guess, not theirs.
         const effort = imported
           ? imported.rir
-          : !set.feedback || typeof set.feedback !== 'object' || set.feedback.rirSource === 'sensor'
+          : !fb || fb.rirSource === 'sensor'
             ? null
-            : rirFromFeedback(set.feedback);
+            : rirFromFeedback(fb);
         lift.samples.push({
           session: session.id,
           day: session.day,
           kg: Number(set.weight_kg),
           count,
           effort: effort != null && effort >= 0 && effort <= 4 ? effort : null,
-          uncomfortable: !!set.feedback?.discomfort,
+          uncomfortable: !!fb?.discomfort,
           imported: !!imported,
         });
         lifts.set(key, lift);
@@ -283,7 +301,7 @@ export function reviewTraining(data: ReviewData, end: string) {
   const discomfort = new Set(
     recent.sessions.flatMap((s) =>
       s.exercise_blocks.flatMap((block) =>
-        block.exercises && block.set_logs.some((set) => !!set.feedback?.discomfort)
+        block.exercises && block.set_logs.some((set) => !!feedbackOf(set.feedback)?.discomfort)
           ? perSetGroupCredits(block.exercises.primary_muscle, []).map((c) => c.group)
           : [],
       ),
