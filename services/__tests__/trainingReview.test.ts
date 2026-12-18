@@ -166,6 +166,13 @@ test('repeated high strain with falling reps can reduce work but discomfort take
   h.sessions[0].exercise_blocks[0].set_logs[0].feedback!.discomfort = {} as never;
   expect(reviewTraining(h, end).muscles[0]).toMatchObject({ change: 0, caution: true });
 });
+test('feedback stored as a JSON string (how the logger writes it) is read like an object', () => {
+  const h = history();
+  h.sessions.forEach((x) =>
+    x.exercise_blocks[0].set_logs.forEach((s) => ((s as { feedback: unknown }).feedback = JSON.stringify(s.feedback))),
+  );
+  expect(reviewTraining(h, end)).toEqual(reviewTraining(history(), end));
+});
 test('a set logged with the effort preset counts as rated', () => {
   const h = history();
   h.sessions.forEach((x) => x.exercise_blocks[0].set_logs.forEach((s) => (s.feedback!.rirSource = 'target')));
