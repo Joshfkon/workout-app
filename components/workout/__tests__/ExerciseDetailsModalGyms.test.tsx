@@ -109,3 +109,27 @@ describe('ExerciseDetailsModal — per-gym history', () => {
     expect(screen.queryByTestId('exercise-detail-gym-selector')).not.toBeInTheDocument();
   });
 });
+
+// Regression: a machine whose name matches a barbell "protect" pattern
+// ("Dual Axis Overhead Press" contains "overhead press") showed the Protect
+// badge and the heavy-barbell RIR warning. Equipment must decide the tier.
+describe('ExerciseDetailsModal — failure-safety tier', () => {
+  beforeEach(() => {
+    mockSessions = [];
+  });
+
+  const withEquipment = (name: string, equipment: string) =>
+    ({ id: `ex-${name}`, name, equipment, equipmentRequired: [] }) as unknown as Exercise;
+
+  it('shows no Protect warning for a machine press', () => {
+    renderSheet(withEquipment('Dual Axis Overhead Press', 'machine'));
+    expect(screen.queryByText(/Protect/)).toBeNull();
+    expect(screen.queryByText(/Heavy barbell compounds/)).toBeNull();
+  });
+
+  it('still shows the Protect warning for a barbell overhead press', () => {
+    renderSheet(withEquipment('Overhead Press', 'barbell'));
+    expect(screen.getByText(/Protect/)).toBeInTheDocument();
+    expect(screen.getByText(/Heavy barbell compounds/)).toBeInTheDocument();
+  });
+});

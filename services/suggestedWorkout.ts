@@ -474,12 +474,13 @@ export function repRangeFor(exercise: SuggestedExerciseInput): [number, number] 
 
 /**
  * Target RIR for a pick: the library default floored by the joint-stress
- * safety tier. getRIRFloor is name-only by design — the cap protects
+ * safety tier. getRIRFloor reads only the exercise (name + equipment), never
+ * the user profile, by design — the cap protects
  * connective tissue and stays at natural values regardless of Enhanced
  * Athlete Mode (see services/exerciseSafety.ts).
  */
 export function targetRirFor(exercise: SuggestedExerciseInput, baseRir: number): number {
-  return Math.max(baseRir, getRIRFloor(exercise.name));
+  return Math.max(baseRir, getRIRFloor({ name: exercise.name, equipment: Array.isArray(exercise.equipment) ? null : exercise.equipment }));
 }
 
 interface RankedMuscle extends SuggestedMuscleInput {

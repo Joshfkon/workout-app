@@ -2441,7 +2441,7 @@ export default function WorkoutPage() {
           }
 
           const reportedRIR = Math.max(0, Math.round(10 - log.rpe));
-          const wasAMRAP = log.rpe >= 9.5 && getFailureSafetyTier(exercise.name) === 'push_freely';
+          const wasAMRAP = log.rpe >= 9.5 && getFailureSafetyTier(exercise) === 'push_freely';
 
           const actualReps = getSetReps(log, exercise);
           if (!actualReps) continue;
@@ -2518,7 +2518,7 @@ export default function WorkoutPage() {
       return;
     }
 
-    const safetyTier = getFailureSafetyTier(currentExercise.name);
+    const safetyTier = getFailureSafetyTier(currentExercise);
     // rep_total exercises never get an AMRAP prompt: its purpose is RPE
     // calibration, and rep_total ingests no calibration input (ADD 2).
     const isSafeExercise =
@@ -3895,6 +3895,7 @@ export default function WorkoutPage() {
         if (currentExercise && setType === 'normal') {
           const setLog = {
             exerciseName: currentExercise.name,
+            exerciseEquipment: (currentExercise as { equipment?: string | null }).equipment ?? null,
             weight: data.weightKg,
             reps: data.reps,
             reportedRIR: 10 - data.rpe,
@@ -3927,7 +3928,7 @@ export default function WorkoutPage() {
               exerciseHistories[currentExercise.id]?.estimableSetCount ?? 0,
               exerciseHistories[currentExercise.id]?.inestimableSetCount ?? 0
             ) === 'rep_total';
-          const safetyTier = getFailureSafetyTier(currentExercise.name);
+          const safetyTier = getFailureSafetyTier(currentExercise);
           const isLastSet = currentSetNumber >= currentBlock.targetSets;
           const isAmrapEligible =
             !repTotalExercise && safetyTier === 'push_freely' && isLastSet && data.rpe >= 9.5;

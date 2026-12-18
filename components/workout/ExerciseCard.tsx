@@ -3723,7 +3723,7 @@ export const ExerciseCard = memo(function ExerciseCard({
     return title;
   })();
 
-  const safetyTier = getFailureSafetyTier(exercise.name);
+  const safetyTier = getFailureSafetyTier(exercise);
   // Active caution flag (push_cautiously / protect). Signalled ONLY by the
   // amber tint on the title row's (i) icon; the reason renders in the
   // exercise info view.
@@ -3756,7 +3756,7 @@ export const ExerciseCard = memo(function ExerciseCard({
   // target above the block's prescription, the cap is actively constraining
   // intensity below what the enhanced landmarks would otherwise allow.
   const connectiveTissueCapBinds =
-    enhancedAthleteMode && getRIRFloor(exercise.name) > block.targetRir;
+    enhancedAthleteMode && getRIRFloor(exercise) > block.targetRir;
 
   return (
     <Card

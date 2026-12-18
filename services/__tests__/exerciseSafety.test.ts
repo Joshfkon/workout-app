@@ -53,6 +53,48 @@ describe('getFailureSafetyTier', () => {
     });
   });
 
+  // Regression: "Dual Axis Overhead Press" is a machine (equipment: machine)
+  // but its NAME matches the 'overhead press' protect pattern and carries no
+  // machine word, so name-only classification badged it "Protect" with the
+  // heavy-barbell warning. The exercise's recorded equipment must win.
+  describe('equipment-aware classification', () => {
+    const dualAxis = { name: 'Dual Axis Overhead Press', equipment: 'machine' };
+
+    it('classifies a machine whose name matches a protect pattern as push_freely', () => {
+      expect(getFailureSafetyTier(dualAxis)).toBe('push_freely');
+      expect(getRIRFloor(dualAxis)).toBe(0);
+      expect(getProtectWarning(dualAxis, 0)).toBeNull();
+      expect(isAMRAPEligible(dualAxis)).toBe(true);
+    });
+
+    it.each(['machine', 'cable', 'smith', 'Machine'])(
+      'treats equipment "%s" as safe to fail regardless of name',
+      (equipment) => {
+        expect(getFailureSafetyTier({ name: 'Bench Press', equipment })).toBe('push_freely');
+      }
+    );
+
+    it.each(['machine_plate_loaded', 'machine_pin_loaded', 'cable', 'smith'])(
+      'treats equipmentClass "%s" as safe to fail regardless of name',
+      (equipmentClass) => {
+        expect(getFailureSafetyTier({ name: 'Overhead Press', equipmentClass })).toBe('push_freely');
+        expect(getFailureSafetyTier({ name: 'Overhead Press', equipment_class: equipmentClass })).toBe('push_freely');
+      }
+    );
+
+    it('still protects a barbell lift when equipment is barbell or unknown', () => {
+      expect(getFailureSafetyTier({ name: 'Overhead Press', equipment: 'barbell' })).toBe('protect');
+      expect(getFailureSafetyTier({ name: 'Overhead Press', equipment: null })).toBe('protect');
+      expect(getFailureSafetyTier({ name: 'Overhead Press' })).toBe('protect');
+      expect(getFailureSafetyTier('Dual Axis Overhead Press')).toBe('protect');
+    });
+
+    it('filterByTier uses equipment when present', () => {
+      const list = [dualAxis, { name: 'Overhead Press', equipment: 'barbell' }];
+      expect(filterByTier(list, 'protect').map((e) => e.name)).toEqual(['Overhead Press']);
+    });
+  });
+
   describe('protect tier (heavy barbell compounds)', () => {
     it.each([
       'Barbell Bench Press',
