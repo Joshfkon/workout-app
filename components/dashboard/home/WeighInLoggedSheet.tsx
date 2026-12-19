@@ -47,7 +47,7 @@ export function WeighInLoggedSheet({
             <p className="text-subhead text-ink-2" data-testid="weigh-in-logged-change">
               {change.previous && change.delta != null
                 ? changeText(change.delta, preferredUnit, change.previous.date)
-                : 'Your first weigh-in. The trend fills in as you log more.'}
+                : 'No earlier weigh-in in the last 90 days to compare with.'}
             </p>
           </div>
         )}

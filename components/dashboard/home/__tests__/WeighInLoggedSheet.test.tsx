@@ -42,7 +42,7 @@ describe('WeighInLoggedSheet', () => {
     expect(screen.getByTestId('chart')).toBeInTheDocument();
   });
 
-  it('says it is the first weigh-in when there is nothing to compare', () => {
+  it('does not claim a first weigh-in when nothing earlier is loaded', () => {
     render(
       <WeighInLoggedSheet
         isOpen
@@ -52,7 +52,11 @@ describe('WeighInLoggedSheet', () => {
         preferredUnit="lb"
       />
     );
-    expect(screen.getByTestId('weigh-in-logged-change')).toHaveTextContent(/first weigh-in/i);
+    // Home loads only 90 days, so "nothing earlier" can't be called a first
+    // weigh-in (Codex review on #915).
+    const change = screen.getByTestId('weigh-in-logged-change');
+    expect(change).toHaveTextContent(/No earlier weigh-in in the last 90 days/);
+    expect(change).not.toHaveTextContent(/first/i);
   });
 
   it('links to the full body trends and closes on Done', async () => {
