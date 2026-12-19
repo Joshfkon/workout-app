@@ -107,6 +107,10 @@ const CardSkeleton = () => (
 
 // Lazy load modal content — only fetched when a quick-log modal opens
 
+const WeighInLoggedSheet = dynamic(
+  () => import('@/components/dashboard/home/WeighInLoggedSheet').then(mod => ({ default: mod.WeighInLoggedSheet })),
+  { ssr: false }
+);
 const LogBodyDataSheet = dynamic(
   () => import('@/components/body/LogBodyDataSheet').then(mod => ({ default: mod.LogBodyDataSheet })),
   { ssr: false }
@@ -381,6 +385,9 @@ export function DashboardClient({ initialData }: DashboardClientProps) {
 
   // Which quick-log modal is open (the old scroll-to detail cards were removed).
   const [activeModal, setActiveModal] = useState<QuickLogModal | null>(null);
+  // Date of a weigh-in just saved from Home: opens the "Weight logged" sheet
+  // with the trend chart so the number lands in context.
+  const [loggedWeighInDate, setLoggedWeighInDate] = useState<string | null>(null);
   // Which segment the body-data sheet opens on (the tracking nudge's
   // "Measure" opens it on tape measurements).
   const [bodyLogSegment, setBodyLogSegment] = useState<'weight' | 'measurements'>('weight');
@@ -1465,6 +1472,7 @@ export function DashboardClient({ initialData }: DashboardClientProps) {
     const { date, weight } = detail;
 
     const entry = { date, weight, unit: weightUnit };
+    setLoggedWeighInDate(date);
     if (date === getLocalDateString()) {
       const newWeight = { weight, unit: weightUnit };
       setTodaysWeight(newWeight);
@@ -1870,6 +1878,16 @@ export function DashboardClient({ initialData }: DashboardClientProps) {
           initialSegment={bodyLogSegment}
           preferredUnit={weightUnit}
           onSaved={handleBodyDataSaved}
+        />
+      )}
+
+      {loggedWeighInDate && (
+        <WeighInLoggedSheet
+          isOpen
+          onClose={() => setLoggedWeighInDate(null)}
+          savedDate={loggedWeighInDate}
+          weightHistory={weightHistory}
+          preferredUnit={weightUnit}
         />
       )}
 
