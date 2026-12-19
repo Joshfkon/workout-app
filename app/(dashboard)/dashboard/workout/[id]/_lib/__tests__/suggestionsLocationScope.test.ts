@@ -67,6 +67,43 @@ describe('buildExerciseHistories — location-scoped calibration', () => {
     expect(empty.estimatedFromOtherLocation).toBeFalsy();
   });
 
+  // A machine with no confirmed sets here stays empty (no borrowed history,
+  // PR or progression — #906), but carries a softened estimate from the
+  // other gym so the starting weight can be an educated guess.
+  it('offers a softened other-gym estimate without borrowing the history', () => {
+    const pulldown = 'lat-pulldown';
+    const options = {
+      currentLocationId: 'basement', confirmedOnly: true, scopeForExercise: () => 'local' as const,
+    };
+    const rows = [
+      block(pulldown, 'pf2', 60, 10, 'planet-fitness', '2026-12-09'),
+      block(pulldown, 'pf1', 58, 10, 'planet-fitness', '2026-12-02'),
+    ];
+    const here = buildExerciseHistories(rows, options)[pulldown];
+    const global = buildExerciseHistories(rows)[pulldown];
+
+    expect(here.totalSessions).toBe(0);
+    expect(here.lastWorkoutSets).toEqual([]);
+    expect(here.estimatedE1RM).toBe(0);
+    expect(here.personalRecord).toBeNull();
+    expect(here.otherLocationE1RMKg).toBeCloseTo(global.estimatedE1RM * OTHER_LOCATION_SOFTEN_FACTOR, 5);
+    expect(here.otherLocationId).toBe('planet-fitness');
+  });
+
+  it('offers no other-gym estimate once this gym has confirmed sets', () => {
+    const pulldown = 'lat-pulldown';
+    const options = {
+      currentLocationId: 'basement', confirmedOnly: true, scopeForExercise: () => 'local' as const,
+    };
+    const rows = [
+      block(pulldown, 'pf', 60, 10, 'planet-fitness', '2026-12-09'),
+      block(pulldown, 'home', 40, 10, 'basement', '2026-12-10'),
+    ];
+    const here = buildExerciseHistories(rows, options)[pulldown];
+    expect(here.totalSessions).toBe(1);
+    expect(here.otherLocationE1RMKg).toBeUndefined();
+  });
+
   it('keeps the local record after ten newer sessions at another gym', () => {
     const rows = Array.from({ length: 10 }, (_, i) =>
       block(CALF, 'b' + i, 100, 8, 'B', '2026-01-12'));

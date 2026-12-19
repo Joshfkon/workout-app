@@ -135,4 +135,13 @@ export interface ExerciseHistoryData {
   estimatedFromOtherLocation?: boolean;
   /** Rationale shown to the user when estimatedFromOtherLocation. */
   calibrationNote?: string;
+  /**
+   * Confirmed-only reads (machine at a gym with no sets here): this
+   * exercise's e1RM at OTHER gyms, softened (OTHER_LOCATION_SOFTEN_FACTOR).
+   * Seeds only the starting-weight GUESS — never the history, PR or
+   * progression, which stay this gym's alone. Undefined otherwise.
+   */
+  otherLocationE1RMKg?: number;
+  /** The gym that estimate came from (newest set there). */
+  otherLocationId?: string | null;
 }

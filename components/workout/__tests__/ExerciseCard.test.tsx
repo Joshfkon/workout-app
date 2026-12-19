@@ -273,6 +273,46 @@ describe('ExerciseCard', () => {
     });
   });
 
+  // A machine at a gym with no confirmed sets used to show an empty 0 and
+  // "No confirmed sets at … yet". It now prefills an educated guess, marked
+  // as a guess on new equipment.
+  describe('new equipment at this gym', () => {
+    const machine = { ...defaultProps.exercise, name: 'Lat Pulldown', equipmentRequired: ['lat_pulldown'] };
+    const emptyHere = {
+      progressionScope: 'local' as const, lastWorkoutDate: '', lastWorkoutSets: [],
+      estimatedE1RM: 0, totalSessions: 0, personalRecord: null,
+    };
+    const renderAt = (fromGym: string | null) =>
+      render(
+        <ExerciseCard {...defaultProps} isActive currentLocationId="basement" onSetComplete={jest.fn()}
+          exercise={machine} previousSets={[]} exerciseHistory={emptyHere}
+          machineLocationName="My Basement"
+          coldStartSuggestion={{
+            weightKg: 50,
+            reason: 'new equipment',
+            explanation: 'Estimated.',
+            newEquipment: { gymName: 'My Basement', fromGym },
+          }} />
+      );
+
+    it('prefills the guess and marks it as a guess on new equipment', () => {
+      renderAt('Planet Fitness');
+      expect(screen.getByRole('button', { name: /^Weight:/ })).toHaveAccessibleName(/50/);
+      expect(screen.getByText('guess')).toBeInTheDocument();
+      const source = screen.getByTestId('suggestion-source');
+      expect(source).toHaveTextContent(/New equipment at My Basement/);
+      expect(source).toHaveTextContent(/Planet Fitness/);
+      expect(screen.queryByText(/No confirmed sets/)).toBeNull();
+    });
+
+    it('names the profile basis when there is no other-gym history', () => {
+      renderAt(null);
+      const source = screen.getByTestId('suggestion-source');
+      expect(source).toHaveTextContent(/New equipment at My Basement/);
+      expect(source).toHaveTextContent(/guess/i);
+    });
+  });
+
   describe('Snapshot Tests', () => {
     it('renders empty state (no sets logged)', () => {
       const { container } = render(<ExerciseCard {...defaultProps} />);

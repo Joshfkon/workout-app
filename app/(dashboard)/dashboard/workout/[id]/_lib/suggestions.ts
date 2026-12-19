@@ -261,6 +261,34 @@ function withPrBaseline(
   return { ...record, heaviestWeightKg, repsAtHeaviest, liftedSets };
 }
 
+/**
+ * Confirmed-only, local scope, nothing confirmed here: the exercise's
+ * softened e1RM at other gyms, for the starting-weight guess only. The
+ * history itself stays empty (no borrowed PR / progression).
+ */
+function otherLocationGuess(
+  blocks: HistoryBlockRow[],
+  scopeConfig: HistoryScopeConfig | undefined,
+  exerciseType?: ExerciseType
+): Pick<ExerciseHistoryData, 'otherLocationE1RMKg' | 'otherLocationId'> {
+  if (!scopeConfig?.confirmedOnly || scopeConfig.scope !== 'local' || !scopeConfig.currentLocationId) {
+    return {};
+  }
+  const everywhere = computeHistoryFromBlocks(blocks, undefined, exerciseType);
+  if (!(everywhere.estimatedE1RM > 0)) return {};
+  let otherLocationId: string | null = null;
+  for (const block of blocks) {
+    const set = (block.set_logs ?? []).find((s) => !s.is_warmup);
+    if (!set) continue;
+    otherLocationId = set.location_id ?? block.location_id ?? block.workout_sessions?.location_id ?? null;
+    break;
+  }
+  return {
+    otherLocationE1RMKg: softenOtherLocationEstimate(everywhere.estimatedE1RM, true),
+    otherLocationId,
+  };
+}
+
 function computeHistoryFromBlocks(
   historyBlocks: HistoryBlockRow[],
   scopeConfig?: HistoryScopeConfig,
@@ -279,6 +307,7 @@ function computeHistoryFromBlocks(
   // resolves to the most recent NON-deload session (else next week anchors to
   // deload weights). Drop them before any last-session / best-set logic.
   historyBlocks = historyBlocks.filter((block) => !block.workout_sessions?.is_deload);
+  const unscopedBlocks = historyBlocks;
 
   if (scopeConfig) {
     scope = scopeConfig.scope;
@@ -306,6 +335,7 @@ function computeHistoryFromBlocks(
       inestimableSetCount: 0,
       progressionScope: scope,
       estimatedFromOtherLocation: false,
+      ...otherLocationGuess(unscopedBlocks, scopeConfig, exerciseType),
     };
   }
 
@@ -866,7 +896,9 @@ export function generateCoachMessage(
         // Get known E1RM from exercise history if available
         // This provides much more accurate suggestions than bodyweight-based estimation
         const exerciseHistory = exerciseHistories?.[block.exerciseId];
-        const knownE1RM = exerciseHistory?.estimatedE1RM;
+        // A machine new to this gym has no e1RM here; its softened e1RM at
+        // another gym makes the starting guess (history stays this gym's).
+        const knownE1RM = exerciseHistory?.estimatedE1RM || exerciseHistory?.otherLocationE1RMKg;
 
         // Cold-start transfer inputs: with no direct history, the engine can
         // seed this exercise from the user's logged e1RM on a related one
