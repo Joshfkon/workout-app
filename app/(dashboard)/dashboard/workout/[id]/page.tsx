@@ -192,6 +192,7 @@ import { CreateCustomExercise } from '@/components/exercises/CreateCustomExercis
 import { ShareWorkoutModal } from '@/components/social/sharing/ShareWorkoutModal';
 import { SOCIAL_FEATURES_ENABLED } from '@/lib/socialFeatures';
 import { checkSetSanity, type SanityCheckResult } from '@/services/sanityChecks';
+import { buildColdStartSuggestion } from './_lib/coldStartSuggestion';
 import { RPECalibrationEngine, type CalibrationResult, type CalibrationSetLog } from '@/services/rpeCalibration';
 import { resolveProgressionModel } from '@/services/suggestionEngine/repTotalPolicy';
 import { estimateE1RMFromRpe } from '@/services/shared/e1rm';
@@ -5579,7 +5580,9 @@ export default function WorkoutPage() {
             }));
           }
         }
-        const knownE1RM = exerciseHistory?.estimatedE1RM;
+        // A machine new to this gym: its softened e1RM at another gym
+        // seeds the starting guess (history stays this gym's alone).
+        const knownE1RM = exerciseHistory?.estimatedE1RM || exerciseHistory?.otherLocationE1RMKg;
 
         // Duration exercise: seed the load from last session if any; never
         // from the e1RM/bodyweight-heuristic estimator.
@@ -8170,27 +8173,21 @@ export default function WorkoutPage() {
                     isBodyweight: block.exercise.isBodyweight,
                   })
                 ) === 'local';
-                const weightRec = exerciseNote?.weightRec;
-                const coldStartSuggestion =
-                  !machineAtGym &&
-                  (blockHistory?.totalSessions ?? 0) === 0 &&
-                  weightRec &&
-                  weightRec.confidence !== 'find_working_weight' &&
-                  weightRec.recommendedWeight > 0
-                    ? {
-                        weightKg: inputWeightToKg(weightRec.recommendedWeight, preferences.units),
-                        reason: weightRec.transferFrom
-                          ? `starting point estimated from your ${weightRec.transferFrom} strength`
-                          : 'starting point estimated from your training profile',
-                        explanation: weightRec.rationale,
-                        transferFrom: weightRec.transferFrom || undefined,
-                        estimateSource: weightRec.estimateSource,
-                        startsLight: weightRec.startsLight === true,
-                      }
-                    : undefined;
+                // Machines with no confirmed sets at this gym get an
+                // educated guess too, flagged as new equipment.
+                const coldStartSuggestion = buildColdStartSuggestion({
+                  machineAtGym,
+                  history: blockHistory,
+                  weightRec: exerciseNote?.weightRec,
+                  units: preferences.units,
+                  gymName: machineAtGym ? locationNameById(gymId) : null,
+                  otherGymName: blockHistory?.otherLocationId
+                    ? locationNameById(blockHistory.otherLocationId)
+                    : null,
+                });
 
                 const effectiveWorkingWeight = machineAtGym
-                  ? blockHistory?.lastWorkoutSets[0]?.weightKg ?? 0
+                  ? blockHistory?.lastWorkoutSets[0]?.weightKg ?? coldStartSuggestion?.weightKg ?? 0
                   : block.targetWeightKg > 0
                   ? block.targetWeightKg
                   : (coldStartSuggestion?.weightKg ?? aiRecommendedWeightKg);

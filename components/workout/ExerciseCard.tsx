@@ -83,6 +83,7 @@ import {
   setChangeLine,
   emptyBarStartLine,
   coldStartSourceLine,
+  newEquipmentGuessLine,
   injuryLoadNote,
   isEmptyBarLoad,
   withoutUnbackedHistoryClaims,
@@ -569,6 +570,12 @@ export interface ColdStartSuggestion {
    * then may the card say the estimate is on the light side.
    */
   startsLight?: boolean;
+  /**
+   * Set when this is a machine with no confirmed sets at this gym: the
+   * number is an educated guess on new equipment, and the card says so.
+   * `fromGym` names the other gym the estimate came from, when it did.
+   */
+  newEquipment?: { gymName: string | null; fromGym: string | null };
 }
 
 /** Write status of a logged set (offline outbox, P0-2). */
@@ -1336,7 +1343,8 @@ export const ExerciseCard = memo(function ExerciseCard({
   // estimate supersedes the block's stored target — the stored number may be a
   // stale profile-only guess from when the workout was built.
   const suggestedWeight = currentLocationId && exerciseHistory?.progressionScope === 'local'
-    ? previousSets[0]?.weightKg ?? 0
+    ? previousSets[0]?.weightKg ??
+      (coldStartSuggestion?.newEquipment && coldStartSuggestion.weightKg > 0 ? coldStartSuggestion.weightKg : 0)
     : isColdStartExercise && coldStartSuggestion && coldStartSuggestion.weightKg > 0
     ? coldStartSuggestion.weightKg
     : block.targetWeightKg > 0
@@ -1912,7 +1920,9 @@ export const ExerciseCard = memo(function ExerciseCard({
   const historySeedKey = useMemo(() => JSON.stringify([
     block.id, exercise.id, currentLocationId, exerciseHistory?.lastWorkoutDate,
     exerciseHistory?.estimatedE1RM, previousSets, exerciseHistory?.priorWorkoutSets,
-  ]), [block.id, exercise.id, currentLocationId, exerciseHistory, previousSets]);
+    // A new-equipment guess can arrive after the gym does.
+    coldStartSuggestion?.newEquipment ? coldStartSuggestion.weightKg : null,
+  ]), [block.id, exercise.id, currentLocationId, exerciseHistory, previousSets, coldStartSuggestion]);
   const lastSeedKey = useRef(historySeedKey);
   useEffect(() => {
     const prevCount = prevCompletedCountRef.current;
@@ -2634,12 +2644,16 @@ export const ExerciseCard = memo(function ExerciseCard({
     sourceKind: 'set_change' | null;
     /** The prefill is a cold-start estimate the engine made light on purpose. */
     startsLight: boolean;
+    /** The prefill is an educated guess for a machine new to this gym. */
+    newEquipmentGuess: boolean;
   } => {
     const lastCompleted = completedSets[completedSets.length - 1];
     const explanation: string[] = [];
     let reason: string;
     let sourceLine = '';
     let startsLight = false;
+    // Machine new to this gym: the prefill is an educated guess (badged).
+    let newEquipmentGuess = false;
     let why: WhyThisWeight | null = null;
     // Within-session load change (set N → N+1): what the just-logged set
     // showed, as the engine's own branch read it. Null = no e1RM-path
@@ -3307,11 +3321,18 @@ export const ExerciseCard = memo(function ExerciseCard({
           Math.abs(shownKg - coldStartSuggestion.weightKg) <= lightTolKg;
         // Never a bare "guess": with no named rung it is still the profile
         // estimate (the reason and the ⓘ sheet already say so).
-        sourceLine = coldStartSourceLine({
-          basis: basis ?? 'your training profile',
-          startsLight,
-          pickHint: coldStartPickLine,
-        });
+        sourceLine = coldStartSuggestion.newEquipment
+          ? newEquipmentGuessLine({
+              gymName: coldStartSuggestion.newEquipment.gymName ?? machineLocationName ?? null,
+              fromGym: coldStartSuggestion.newEquipment.fromGym,
+              basis: basis ?? 'your training profile',
+            })
+          : coldStartSourceLine({
+              basis: basis ?? 'your training profile',
+              startsLight,
+              pickHint: coldStartPickLine,
+            });
+        newEquipmentGuess = !!coldStartSuggestion.newEquipment;
         why = { ref: null, rule: 'start_guess', basis };
       } else if (weight) {
         // No estimate handed down by the page (e.g. no height/weight on the
@@ -3472,6 +3493,8 @@ export const ExerciseCard = memo(function ExerciseCard({
         why,
         // Deload / pain lines replace the start line, so the claim goes too.
         startsLight: startsLight && why?.rule === 'start_guess',
+        // Deload / pain lines replace the start line, so the badge goes too.
+        newEquipmentGuess: newEquipmentGuess && why?.rule === 'start_guess',
       },
       previousSets.length > 0
     );
@@ -5379,7 +5402,7 @@ export const ExerciseCard = memo(function ExerciseCard({
                 // strip's "@ N RIR" and the preset chip always agree.
                 rir={clampToChip(loggerTargetRir)}
                 showRir={suggestion.showRir}
-                roleTag={suggestion.role === 'ramp' ? 'ramp' : null}
+                roleTag={suggestion.role === 'ramp' ? 'ramp' : suggestion.newEquipmentGuess ? 'guess' : null}
                 reason={suggestion.reason}
                 source={stripSource}
                 explanation={suggestion.explanation}

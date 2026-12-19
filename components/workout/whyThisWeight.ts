@@ -258,6 +258,25 @@ export function coldStartSourceLine(input: {
 }
 
 /**
+ * The line under a prefill for a machine with no sets at this gym: say
+ * plainly that the number is a guess on new equipment, what it rests on, and
+ * that the first logged set here takes over.
+ */
+export function newEquipmentGuessLine(input: {
+  gymName: string | null;
+  /** Other gym the estimate came from, else null. */
+  fromGym: string | null;
+  /** What a non-gym estimate rests on ("your training profile"). */
+  basis: string;
+}): string {
+  const where = input.gymName ? `New equipment at ${input.gymName}` : 'New equipment';
+  const from = input.fromGym
+    ? `your sets at ${input.fromGym}, ~10% lighter`
+    : input.basis;
+  return `${where} — educated guess from ${from}. Adjust after set 1; your sets here take over.`;
+}
+
+/**
  * The caution under a prefill when the lifter reported an injury this lift
  * may load. No prescription path lowers the load for an injury, so this
  * never claims it did: it says so, and says when the start is light anyway.
